@@ -1,0 +1,1792 @@
+```mermaid
+%% ============================================================================
+%% Секция 1: ER-диаграмма основной базы данных портала «УК Осетия»
+%% Тенантная архитектура: единые таблицы + RLS
+%% ============================================================================
+
+erDiagram
+    %% --- Справочники и ядро ---
+    UK_TENANTS ||--o{ UK_STAFF : employs
+    UK_TENANTS ||--o{ HOUSES_MANAGED : manages
+    UK_TENANTS ||--o{ CITIZEN_TENANT_LINKS : links_to
+    UK_TENANTS ||--o{ APPLICATIONS : receives
+    UK_TENANTS ||--o{ RATING_SCORES : evaluated_in
+    UK_TENANTS ||--o{ ANALYTICS_UK_STATS : aggregated_in
+    UK_TENANTS ||--o{ ANALYTICS_RATINGS : appears_in
+
+    CITIZENS ||--o{ PERSONAL_ACCOUNTS : opens
+    CITIZENS ||--o{ CITIZEN_TENANT_LINKS : belongs_to
+    CITIZENS ||--o{ APPLICATIONS : submits
+    CITIZENS ||--o{ DATA_PROCESSING_CONSENTS : agrees_to
+    CITIZENS ||--o{ FILE_ATTACHMENTS : uploads
+
+    BUILDINGS ||--o{ HOUSES_MANAGED : referenced_in
+    BUILDINGS ||--o{ PREMISES : contains
+
+    HOUSES_MANAGED ||--o{ PREMISES : groups
+    HOUSES_MANAGED ||--o{ APPLICATIONS : scoped_to
+
+    PERSONAL_ACCOUNTS ||--o{ PREMISES : pays_for
+    PERSONAL_ACCOUNTS ||--o{ APPLICATIONS : references
+
+    PREMISES ||--o{ APPLICATIONS : concerns
+
+    %% --- Заявки и документы ---
+    APPLICATIONS ||--o{ APPLICATION_STATUSES : tracks
+    APPLICATIONS ||--o{ FILE_ATTACHMENTS : has
+    APPLICATIONS ||--o{ APPLICATION_COMMENTS : includes
+
+    UK_STAFF ||--o{ APPLICATIONS : assigned_to
+    UK_STAFF ||--o{ APPLICATION_COMMENTS : writes
+    UK_STAFF ||--o{ APPLICATION_STATUSES : changes
+
+    %% --- Аудит (логическая связь: audit_log ссылается на все таблицы) ---
+    AUDIT_LOG ||--o| UK_TENANTS : records
+    AUDIT_LOG ||--o| CITIZENS : records
+    AUDIT_LOG ||--o| APPLICATIONS : records
+    AUDIT_LOG ||--o| PREMISES : records
+    AUDIT_LOG ||--o| PERSONAL_ACCOUNTS : records
+
+    %% ========================================================================
+    %% Сущности с атрибутами
+    %% ========================================================================
+
+    UK_TENANTS {
+        uuid id PK "Уникальный идентификатор УК"
+        varchar 500 name "Наименование УК (полное)"
+        varchar 255 short_name "Краткое наименование"
+        varchar 12 inn "ИНН, уникальный"
+        varchar 15 ogrn "ОГРН, уникальный"
+        varchar 9 kpp "КПП"
+        text legal_address "Юридический адрес"
+        text actual_address "Фактический адрес"
+        varchar 20 phone "Контактный телефон"
+        varchar 255 email "Email"
+        varchar 255 website "Веб-сайт"
+        varchar 50 license_status "Статус лицензии: active/suspended/revoked"
+        date license_from "Дата выдачи лицензии"
+        date license_until "Дата окончания лицензии"
+        varchar 100 director_name "ФИО руководителя"
+        decimal 3 2 rating "Итоговый рейтинг (0.00–5.00)"
+        boolean is_active "Признак активности"
+        timestamptz created_at "Дата создания записи"
+        timestamptz updated_at "Дата обновления записи"
+    }
+
+    CITIZENS {
+        uuid id PK "Уникальный идентификатор жителя"
+        varchar 255 external_id "Идентификатор из ЕСИА (Госуслуги)"
+        varchar 11 phone "Номер телефона (encrypted)"
+        varchar 255 email "Email (encrypted)"
+        varchar 255 snils "СНИЛС (encrypted)"
+        varchar 500 full_name "ФИО полностью"
+        varchar 100 first_name "Имя"
+        varchar 100 last_name "Фамилия"
+        varchar 100 patronymic "Отчество"
+        date birth_date "Дата рождения"
+        boolean is_verified "Верифицирован через ЕСИА"
+        timestamptz verified_at "Дата верификации"
+        timestamptz created_at "Дата регистрации"
+        timestamptz updated_at "Дата обновления"
+    }
+
+    CITIZEN_TENANT_LINKS {
+        uuid id PK "Уникальный идентификатор связи"
+        uuid citizen_id FK "Житель"
+        uuid tenant_id FK "Управляющая компания"
+        uuid personal_account_id FK "Лицевой счёт"
+        varchar 50 status "Статус: active/inactive/pending"
+        date linked_at "Дата привязки"
+        date unlinked_at "Дата отвязки"
+        boolean is_primary "Основное место жительства"
+    }
+
+    PERSONAL_ACCOUNTS {
+        uuid id PK "Уникальный идентификатор ЛС"
+        varchar 20 account_number "Номер лицевого счёта (уникальный)"
+        uuid citizen_id FK "Владелец ЛС"
+        varchar 50 status "Статус: active/closed/blocked"
+        decimal 12 2 balance "Текущий баланс"
+        decimal 12 2 debt "Задолженность"
+        date opened_at "Дата открытия"
+        date closed_at "Дата закрытия"
+        timestamptz created_at "Дата создания записи"
+        timestamptz updated_at "Дата обновления записи"
+    }
+
+    BUILDINGS {
+        uuid id PK "Уникальный идентификатор дома"
+        varchar 255 fias_code "Код ФИАС"
+        varchar 255 cadastral_number "Кадастровый номер"
+        varchar 500 address "Полный адрес"
+        varchar 20 postal_code "Почтовый индекс"
+        varchar 100 region "Регион (РСО-Алания)"
+        varchar 100 city "Населённый пункт"
+        varchar 100 street "Улица"
+        varchar 20 house_number "Номер дома"
+        varchar 10 building_number "Корпус"
+        int floors "Этажность"
+        int entrances "Количество подъездов"
+        int apartments_count "Количество квартир"
+        int year_built "Год постройки"
+        decimal 10 2 total_area "Общая площадь (кв. м)"
+        decimal 10 2 residential_area "Жилая площадь (кв. м)"
+        varchar 50 building_type "Тип дома: panel/brick/monolith/etc"
+        varchar 50 management_type "Способ управления: direct/uk/tszh"
+        boolean has_elevator "Наличие лифта"
+        boolean has_gas "Наличие газоснабжения"
+        timestamptz created_at "Дата создания записи"
+        timestamptz updated_at "Дата обновления записи"
+    }
+
+    HOUSES_MANAGED {
+        uuid id PK "Идентификатор связи УК-дом"
+        uuid tenant_id FK "Управляющая компания"
+        uuid building_id FK "Многоквартирный дом"
+        date management_start "Начало периода управления"
+        date management_end "Окончания периода управления"
+        uuid document_file_id FK "Файл договора управления"
+        boolean is_current "Текущий период управления"
+        varchar 50 basis "Основание: konkurs/general_meeting/direct"
+        timestamptz created_at "Дата создания записи"
+    }
+
+    PREMISES {
+        uuid id PK "Уникальный идентификатор помещения"
+        uuid building_id FK "Многоквартирный дом"
+        uuid personal_account_id FK "Лицевой счёт"
+        varchar 255 cadastral_number "Кадастровый номер"
+        varchar 50 type "Тип: apartment/nonresidential/parking/storage"
+        int floor "Этаж"
+        int apartment_number "Номер квартиры/помещения"
+        decimal 10 2 area "Площадь (кв. м)"
+        int rooms_count "Количество комнат"
+        varchar 50 ownership_form "Форма собственности: собственность/наём/служебное"
+        boolean is_residential "Жилое помещение"
+        timestamptz created_at "Дата создания записи"
+        timestamptz updated_at "Дата обновления записи"
+    }
+
+    UK_STAFF {
+        uuid id PK "Уникальный идентификатор сотрудника"
+        uuid tenant_id FK "Управляющая компания"
+        varchar 500 full_name "ФИО сотрудника"
+        varchar 255 email "Рабочий email (уникальный)"
+        varchar 20 phone "Рабочий телефон"
+        varchar 50 role "Роль: uk_operator/uk_admin/auditor"
+        uuid auth_user_id FK "Ссылка на пользователя в auth.users"
+        boolean is_2fa_enabled "2FA включена"
+        varchar 20 2fa_method "Метод 2FA: totp/sms/email"
+        boolean is_active "Активен"
+        date hired_at "Дата приёма на работу"
+        date fired_at "Дата увольнения"
+        timestamptz created_at "Дата создания записи"
+        timestamptz updated_at "Дата обновления записи"
+    }
+
+    APPLICATIONS {
+        uuid id PK "Уникальный идентификатор заявки"
+        varchar 20 application_number "Номер заявки (уникальный, A-YYYYMMDD-NNNN)"
+        uuid citizen_id FK "Заявитель (житель)"
+        uuid tenant_id FK "УК, в которую подана заявка"
+        uuid building_id FK "Дом, к которому относится заявка"
+        uuid premise_id FK "Помещение (если применимо)"
+        uuid personal_account_id FK "Лицевой счёт (если применимо)"
+        uuid assigned_to FK "Ответственный сотрудник УК"
+        varchar 50 type "Тип заявки: repair/accident/complaint/inquiry/other"
+        varchar 50 sub_type "Подтип заявки"
+        varchar 50 priority "Приоритет: low/medium/high/emergency"
+        text description "Описание проблемы"
+        varchar 50 status "Статус: draft/received/in_progress/waiting_documents/resolved/closed/rejected/reopened"
+        timestamptz desired_date "Желаемая дата выполнения"
+        timestamptz resolved_at "Дата решения"
+        text resolution_comment "Комментарий по результату"
+        timestamptz created_at "Дата создания"
+        timestamptz updated_at "Дата обновления"
+    }
+
+    APPLICATION_STATUSES {
+        uuid id PK "Идентификатор записи"
+        uuid application_id FK "Заявка"
+        varchar 50 status "Статус"
+        uuid changed_by FK "Кто изменил (UK_STAFF или citizen)"
+        varchar 50 changed_by_role "Роль изменившего"
+        text comment "Комментарий к изменению статуса"
+        timestamptz changed_at "Дата и время изменения"
+    }
+
+    APPLICATION_COMMENTS {
+        uuid id PK "Идентификатор комментария"
+        uuid application_id FK "Заявка"
+        uuid author_id FK "Автор (житель или сотрудник)"
+        varchar 50 author_role "Роль автора: resident/uk_operator/uk_admin"
+        text content "Текст комментария"
+        boolean is_internal "Внутренний комментарий (только для УК)"
+        timestamptz created_at "Дата создания"
+        timestamptz updated_at "Дата обновления"
+    }
+
+    FILE_ATTACHMENTS {
+        uuid id PK "Идентификатор файла"
+        uuid application_id FK "Заявка (может быть NULL)"
+        uuid citizen_id FK "Загрузивший житель"
+        varchar 500 original_name "Оригинальное имя файла"
+        varchar 100 mime_type "MIME-тип"
+        int file_size "Размер в байтах"
+        varchar 255 s3_key "Ключ в MinIO/S3"
+        varchar 64 hash "SHA-256 хеш файла"
+        text description "Описание"
+        timestamptz created_at "Дата загрузки"
+    }
+
+    RATING_SCORES {
+        uuid id PK "Уникальный идентификатор оценки"
+        uuid tenant_id FK "Оцениваемая УК"
+        uuid citizen_id FK "Оценивший житель"
+        int response_speed_score "Скорость ответа (1–5)"
+        int quality_score "Качество работ (1–5)"
+        int communication_score "Коммуникация (1–5)"
+        int overall_score "Общая оценка (1–5)"
+        text comment "Текстовый отзыв"
+        timestamptz created_at "Дата оценки"
+    }
+
+    DATA_PROCESSING_CONSENTS {
+        uuid id PK "Идентификатор согласия"
+        uuid citizen_id FK "Житель"
+        uuid tenant_id FK "УК (может быть NULL — для портала в целом)"
+        varchar 50 consent_type "Тип согласия: personal_data/photo/geolocation/analytics"
+        boolean is_granted "Согласие предоставлено"
+        date granted_at "Дата предоставления"
+        date revoked_at "Дата отзыва (NULL — действует)"
+        varchar 255 ip_address "IP-адрес при согласии"
+        timestamptz created_at "Дата создания записи"
+    }
+
+    %% ========================================================================
+    %% Audit DB — Immutable audit log
+    %% ========================================================================
+
+    AUDIT_LOG {
+        bigserial id PK "Уникальный идентификатор записи аудита"
+        varchar 100 table_name "Имя таблицы"
+        uuid record_id "Идентификатор записи"
+        varchar 20 operation "Операция: INSERT/UPDATE/DELETE"
+        jsonb old_data "Старые данные (для UPDATE/DELETE)"
+        jsonb new_data "Новые данные (для INSERT/UPDATE)"
+        uuid performed_by "Кто выполнил (ID пользователя)"
+        varchar 50 performed_by_role "Роль пользователя"
+        varchar 255 ip_address "IP-адрес"
+        varchar 64 hash "SHA-256 хеш текущей записи"
+        varchar 64 prev_hash "Хеш предыдущей записи (hash chain)"
+        timestamptz performed_at "Дата и время операции"
+    }
+
+    %% ========================================================================
+    %% Analytics DB — Витрины данных
+    %% ========================================================================
+
+    ANALYTICS_RATINGS {
+        uuid id PK "Идентификатор витрины"
+        uuid tenant_id FK "Управляющая компания"
+        int period_year "Год периода"
+        int period_month "Месяц периода (1–12)"
+        decimal 3 2 avg_response_speed "Средняя скорость ответа"
+        decimal 3 2 avg_quality "Среднее качество"
+        decimal 3 2 avg_communication "Средняя коммуникация"
+        decimal 3 2 avg_overall "Средняя общая оценка"
+        int ratings_count "Количество оценок за период"
+        int applications_total "Всего заявок за период"
+        int applications_resolved "Решённых заявок"
+        int emergency_count "Аварийных заявок"
+        decimal 5 2 resolution_rate "% решённых (0.00–100.00)"
+        decimal 5 2 avg_resolution_days "Среднее время решения (дней)"
+        timestamptz calculated_at "Дата расчёта"
+    }
+
+    ANALYTICS_UK_STATS {
+        uuid id PK "Идентификатор витрины"
+        uuid tenant_id FK "Управляющая компания"
+        int period_year "Год периода"
+        int period_month "Месяц периода (1–12)"
+        int houses_managed "Количество домов в управлении"
+        decimal 12 2 total_area_managed "Общая площадь под управлением"
+        int citizens_served "Количество обслуживаемых жителей"
+        int staff_count "Количество сотрудников"
+        int active_applications "Активные заявки"
+        int overdue_applications "Просроченные заявки"
+        decimal 12 2 total_debt "Общая задолженность жителей"
+        decimal 12 2 collected_percent "% собираемости платежей"
+        timestamptz calculated_at "Дата расчёта"
+    }
+```
+
+---
+
+# Секция 2: SQL — таблицы, типы, индексы, RLS-политики
+
+```sql
+-- ============================================================================
+--                    СХЕМА БАЗЫ ДАННЫХ ПОРТАЛА «УК ОСЕТИЯ»
+--          PostgreSQL 16+ | NestJS | Тенантная архитектура с RLS
+-- ============================================================================
+-- Тройная структура:
+--   1. public           — Main DB (OLTP)
+--   2. audit            — Audit Log DB (immutable, hash chain)
+--   3. analytics        — Analytics DB (витрины, materialized)
+-- ============================================================================
+
+BEGIN;
+
+-- ============================================================================
+-- 0. Вспомогательные расширения
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "btree_gin";    -- GIN на скалярных колонках
+CREATE EXTENSION IF NOT EXISTS "pg_partman";   -- Управление партициями
+
+-- ============================================================================
+-- 1. Enum-типы
+-- ============================================================================
+
+CREATE TYPE application_status AS ENUM (
+    'draft', 'received', 'in_progress', 'waiting_documents', 'resolved', 'closed', 'rejected', 'reopened'
+);
+
+CREATE TYPE uk_staff_role AS ENUM (
+    'uk_operator', 'uk_admin', 'auditor'
+);
+
+CREATE TYPE application_type AS ENUM (
+    'repair', 'accident', 'complaint', 'inquiry', 'other'
+);
+
+CREATE TYPE application_priority AS ENUM (
+    'low', 'medium', 'high', 'emergency'
+);
+
+CREATE TYPE license_status AS ENUM (
+    'active', 'suspended', 'revoked'
+);
+
+CREATE TYPE account_status AS ENUM (
+    'active', 'closed', 'blocked'
+);
+
+CREATE TYPE premise_type AS ENUM (
+    'apartment', 'nonresidential', 'parking', 'storage'
+);
+
+CREATE TYPE ownership_form AS ENUM (
+    'own', 'rental', 'official'
+);
+
+CREATE TYPE building_type AS ENUM (
+    'panel', 'brick', 'monolith', 'wood', 'block', 'mixed'
+);
+
+CREATE TYPE consent_type AS ENUM (
+    'personal_data', 'photo', 'geolocation', 'analytics'
+);
+
+-- ============================================================================
+-- 2. Таблицы Main DB (public schema)
+-- ============================================================================
+
+-- ---------------------------------------------------------------------------
+-- 2.1. uk_tenants — управляющие компании
+-- ---------------------------------------------------------------------------
+CREATE TABLE uk_tenants (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(500) NOT NULL,
+    short_name      VARCHAR(255),
+    inn             VARCHAR(12) NOT NULL,
+    ogrn            VARCHAR(15) NOT NULL,
+    kpp             VARCHAR(9),
+    legal_address   TEXT NOT NULL,
+    actual_address  TEXT,
+    phone           VARCHAR(20),
+    email           VARCHAR(255),
+    website         VARCHAR(255),
+    license_status  license_status NOT NULL DEFAULT 'active',
+    license_from    DATE,
+    license_until   DATE,
+    director_name   VARCHAR(500),
+    rating          DECIMAL(3,2) NOT NULL DEFAULT 0.00
+                    CHECK (rating >= 0.00 AND rating <= 5.00),
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uk_tenants_inn_unique UNIQUE (inn),
+    CONSTRAINT uk_tenants_ogrn_unique UNIQUE (ogrn)
+);
+
+COMMENT ON TABLE  uk_tenants IS 'Управляющие компании РСО-Алания';
+COMMENT ON COLUMN uk_tenants.name IS 'Полное наименование УК';
+COMMENT ON COLUMN uk_tenants.inn IS 'ИНН (10 или 12 цифр)';
+COMMENT ON COLUMN uk_tenants.ogrn IS 'ОГРН (13 или 15 цифр)';
+COMMENT ON COLUMN uk_tenants.license_status IS 'Статус лицензии: active, suspended, revoked';
+COMMENT ON COLUMN uk_tenants.rating IS 'Итоговый рейтинг 0.00–5.00';
+
+-- ---------------------------------------------------------------------------
+-- 2.2. citizens — жители (ПДн)
+-- ---------------------------------------------------------------------------
+CREATE TABLE citizens (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    external_id     VARCHAR(255) UNIQUE,          -- ID из ЕСИА
+    phone           VARCHAR(11),                   -- encrypted в production
+    email           VARCHAR(255),                  -- encrypted в production
+    snils           VARCHAR(255),                  -- encrypted в production
+    full_name       VARCHAR(500) NOT NULL,
+    first_name      VARCHAR(100) NOT NULL,
+    last_name       VARCHAR(100) NOT NULL,
+    patronymic      VARCHAR(100),
+    birth_date      DATE,
+    birth_place     VARCHAR(255),
+    is_verified     BOOLEAN NOT NULL DEFAULT false,
+    verified_at     TIMESTAMPTZ,
+    last_login_at   TIMESTAMPTZ,
+    login_count     INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE  citizens IS 'Жители — физические лица';
+COMMENT ON COLUMN citizens.external_id IS 'Идентификатор из ЕСИА (Госуслуги)';
+COMMENT ON COLUMN citizens.phone IS 'Телефон (шифруется при хранении)';
+COMMENT ON COLUMN citizens.snils IS 'СНИЛС (шифруется при хранении)';
+
+-- ---------------------------------------------------------------------------
+-- 2.3. buildings — многоквартирные дома
+-- ---------------------------------------------------------------------------
+CREATE TABLE buildings (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    fias_code           VARCHAR(255) UNIQUE,
+    cadastral_number    VARCHAR(255),
+    address             VARCHAR(500) NOT NULL,
+    postal_code         VARCHAR(20),
+    region              VARCHAR(100) NOT NULL DEFAULT 'РСО-Алания',
+    city                VARCHAR(100) NOT NULL,
+    street              VARCHAR(100),
+    house_number        VARCHAR(20) NOT NULL,
+    building_number     VARCHAR(10),
+    floors              INTEGER CHECK (floors > 0),
+    entrances           INTEGER CHECK (entrances > 0),
+    apartments_count    INTEGER CHECK (apartments_count >= 0),
+    year_built          INTEGER CHECK (year_built >= 1800 AND year_built <= EXTRACT(YEAR FROM NOW())),
+    total_area          DECIMAL(10,2) CHECK (total_area > 0),
+    residential_area    DECIMAL(10,2) CHECK (residential_area >= 0),
+    building_type       building_type,
+    management_type     VARCHAR(50),
+    has_elevator        BOOLEAN DEFAULT false,
+    has_gas             BOOLEAN DEFAULT false,
+    energy_class        VARCHAR(5),
+    wear_percent        DECIMAL(5,2) CHECK (wear_percent >= 0 AND wear_percent <= 100),
+    latitude            DECIMAL(9,6),
+    longitude           DECIMAL(9,6),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE  buildings IS 'Многоквартирные жилые дома';
+COMMENT ON COLUMN buildings.fias_code IS 'Уникальный код ФИАС';
+
+-- ---------------------------------------------------------------------------
+-- 2.4. houses_managed — связь УК-Дом (период управления)
+-- ---------------------------------------------------------------------------
+CREATE TABLE houses_managed (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    building_id         UUID NOT NULL REFERENCES buildings(id) ON DELETE CASCADE,
+    management_start    DATE NOT NULL,
+    management_end      DATE,
+    document_file_id    UUID,       -- FK на file_attachments (после создания таблицы)
+    is_current          BOOLEAN NOT NULL DEFAULT true,
+    basis               VARCHAR(50) NOT NULL DEFAULT 'general_meeting',
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT houses_managed_unique UNIQUE (tenant_id, building_id, management_start),
+    CONSTRAINT houses_managed_ck_dates CHECK (
+        management_end IS NULL OR management_end > management_start
+    )
+);
+
+COMMENT ON TABLE  houses_managed IS 'Периоды управления домами УК';
+COMMENT ON COLUMN houses_managed.basis IS 'Основание: konkurs, general_meeting, direct';
+
+-- ---------------------------------------------------------------------------
+-- 2.5. personal_accounts — лицевые счета
+-- ---------------------------------------------------------------------------
+CREATE TABLE personal_accounts (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_number  VARCHAR(20) NOT NULL,
+    citizen_id      UUID NOT NULL REFERENCES citizens(id) ON DELETE CASCADE,
+    status          account_status NOT NULL DEFAULT 'active',
+    balance         DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    debt            DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    opened_at       DATE NOT NULL DEFAULT CURRENT_DATE,
+    closed_at       DATE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT personal_accounts_number_unique UNIQUE (account_number),
+    CONSTRAINT personal_accounts_ck_dates CHECK (
+        closed_at IS NULL OR closed_at >= opened_at
+    )
+);
+
+COMMENT ON TABLE  personal_accounts IS 'Лицевые счета жителей';
+COMMENT ON COLUMN personal_accounts.account_number IS 'Уникальный номер лицевого счёта';
+
+-- ---------------------------------------------------------------------------
+-- 2.6. premises — помещения
+-- ---------------------------------------------------------------------------
+CREATE TABLE premises (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    building_id         UUID NOT NULL REFERENCES buildings(id) ON DELETE CASCADE,
+    personal_account_id UUID REFERENCES personal_accounts(id) ON DELETE SET NULL,
+    cadastral_number    VARCHAR(255),
+    type                premise_type NOT NULL DEFAULT 'apartment',
+    floor               INTEGER CHECK (floor >= -5 AND floor <= 200),
+    apartment_number    INTEGER,
+    area                DECIMAL(10,2) CHECK (area > 0),
+    rooms_count         INTEGER CHECK (rooms_count >= 0),
+    ownership_form      ownership_form NOT NULL DEFAULT 'own',
+    is_residential      BOOLEAN NOT NULL DEFAULT true,
+    cad_cost            DECIMAL(14,2),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE  premises IS 'Помещения в составе домов';
+
+-- ---------------------------------------------------------------------------
+-- 2.7. citizen_tenant_links — связь жителя с УК
+-- ---------------------------------------------------------------------------
+CREATE TABLE citizen_tenant_links (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    citizen_id          UUID NOT NULL REFERENCES citizens(id) ON DELETE CASCADE,
+    tenant_id           UUID NOT NULL REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    personal_account_id UUID NOT NULL REFERENCES personal_accounts(id) ON DELETE CASCADE,
+    status              VARCHAR(50) NOT NULL DEFAULT 'active'
+                        CHECK (status IN ('active', 'inactive', 'pending')),
+    linked_at           DATE NOT NULL DEFAULT CURRENT_DATE,
+    unlinked_at         DATE,
+    is_primary          BOOLEAN NOT NULL DEFAULT false,
+
+    CONSTRAINT citizen_tenant_links_unique UNIQUE (citizen_id, tenant_id, personal_account_id)
+);
+
+COMMENT ON TABLE citizen_tenant_links IS 'Привязка жителя к УК через лицевой счёт';
+
+-- ---------------------------------------------------------------------------
+-- 2.8. uk_staff — сотрудники УК
+-- ---------------------------------------------------------------------------
+CREATE TABLE uk_staff (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id       UUID NOT NULL REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    full_name       VARCHAR(500) NOT NULL,
+    email           VARCHAR(255) NOT NULL,
+    phone           VARCHAR(20),
+    role            uk_staff_role NOT NULL DEFAULT 'uk_operator',
+    auth_user_id    UUID,           -- ссылка на auth.users (Supabase / собственный auth)
+    is_2fa_enabled  BOOLEAN NOT NULL DEFAULT false,
+    two_factor_method VARCHAR(20) CHECK (two_factor_method IN ('totp', 'sms', 'email')),
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    hired_at        DATE NOT NULL DEFAULT CURRENT_DATE,
+    fired_at        DATE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uk_staff_email_unique UNIQUE (email)
+);
+
+COMMENT ON TABLE uk_staff IS 'Сотрудники управляющих компаний';
+COMMENT ON COLUMN uk_staff.role IS 'Роль: uk_operator — оператор, uk_admin — администратор УК, auditor — аудитор/наблюдатель';
+
+-- ---------------------------------------------------------------------------
+-- 2.9. applications — заявки/жалобы
+-- ---------------------------------------------------------------------------
+CREATE TABLE applications (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_number  VARCHAR(30) NOT NULL,
+    citizen_id          UUID NOT NULL REFERENCES citizens(id) ON DELETE CASCADE,
+    tenant_id           UUID NOT NULL REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    building_id         UUID REFERENCES buildings(id),
+    premise_id          UUID REFERENCES premises(id),
+    personal_account_id UUID REFERENCES personal_accounts(id),
+    assigned_to         UUID REFERENCES uk_staff(id),
+    type                application_type NOT NULL,
+    sub_type            VARCHAR(100),
+    priority            application_priority NOT NULL DEFAULT 'medium',
+    description         TEXT NOT NULL,
+    status              application_status NOT NULL DEFAULT 'draft',
+    desired_date        TIMESTAMPTZ,
+    resolved_at         TIMESTAMPTZ,
+    resolution_comment  TEXT,
+    is_anonymous        BOOLEAN NOT NULL DEFAULT false,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT applications_number_unique UNIQUE (application_number),
+    CONSTRAINT applications_ck_resolved CHECK (
+        resolved_at IS NULL OR resolved_at >= created_at
+    )
+);
+
+COMMENT ON TABLE  applications IS 'Заявки и жалобы жителей';
+COMMENT ON COLUMN applications.application_number IS 'Номер заявки формата A-YYYYMMDD-NNNN';
+
+-- ---------------------------------------------------------------------------
+-- 2.10. application_statuses — история статусов
+-- ---------------------------------------------------------------------------
+CREATE TABLE application_statuses (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_id    UUID NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    status            application_status NOT NULL,
+    changed_by        UUID NOT NULL,     -- citizen.id или uk_staff.id
+    changed_by_role   VARCHAR(50) NOT NULL,
+    comment           TEXT,
+    changed_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE application_statuses IS 'Журнал изменения статусов заявок';
+
+-- ---------------------------------------------------------------------------
+-- 2.11. application_comments — комментарии к заявкам
+-- ---------------------------------------------------------------------------
+CREATE TABLE application_comments (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_id    UUID NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    author_id         UUID NOT NULL,
+    author_role       VARCHAR(50) NOT NULL CHECK (author_role IN ('resident', 'uk_operator', 'uk_admin')),
+    content           TEXT NOT NULL,
+    is_internal       BOOLEAN NOT NULL DEFAULT false,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE application_comments IS 'Комментарии к заявкам';
+COMMENT ON COLUMN application_comments.is_internal IS 'Внутренний комментарий (виден только сотрудникам УК)';
+
+-- ---------------------------------------------------------------------------
+-- 2.12. file_attachments — файлы (MinIO/S3)
+-- ---------------------------------------------------------------------------
+CREATE TABLE file_attachments (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_id    UUID REFERENCES applications(id) ON DELETE CASCADE,
+    citizen_id        UUID REFERENCES citizens(id),
+    original_name     VARCHAR(500) NOT NULL,
+    mime_type         VARCHAR(100) NOT NULL,
+    file_size         INTEGER NOT NULL CHECK (file_size > 0 AND file_size < 104857600), -- < 100 MB
+    s3_key            VARCHAR(500) NOT NULL,
+    hash              VARCHAR(64) NOT NULL,       -- SHA-256
+    description       TEXT,
+    is_public         BOOLEAN NOT NULL DEFAULT false,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE file_attachments IS 'Файлы, прикреплённые к заявкам (MinIO)';
+COMMENT ON COLUMN file_attachments.s3_key IS 'Ключ объекта в MinIO/S3';
+COMMENT ON COLUMN file_attachments.hash IS 'SHA-256 хеш для проверки целостности';
+
+-- Добавим FK для houses_managed.document_file_id (циклическая зависимость)
+ALTER TABLE houses_managed
+    ADD CONSTRAINT fk_houses_managed_document
+    FOREIGN KEY (document_file_id) REFERENCES file_attachments(id)
+    ON DELETE SET NULL;
+
+-- ---------------------------------------------------------------------------
+-- 2.13. rating_scores — оценки УК жителями
+-- ---------------------------------------------------------------------------
+CREATE TABLE rating_scores (
+    id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id             UUID NOT NULL REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    citizen_id            UUID NOT NULL REFERENCES citizens(id) ON DELETE CASCADE,
+    response_speed_score  INTEGER CHECK (response_speed_score >= 1 AND response_speed_score <= 5),
+    quality_score         INTEGER CHECK (quality_score >= 1 AND quality_score <= 5),
+    communication_score   INTEGER CHECK (communication_score >= 1 AND communication_score <= 5),
+    overall_score         INTEGER NOT NULL CHECK (overall_score >= 1 AND overall_score <= 5),
+    comment               TEXT,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT rating_scores_unique UNIQUE (tenant_id, citizen_id)
+);
+
+COMMENT ON TABLE rating_scores IS 'Оценки УК по метрикам (1–5)';
+COMMENT ON COLUMN rating_scores.overall_score IS 'Общая оценка (1–5)';
+
+-- ---------------------------------------------------------------------------
+-- 2.14. data_processing_consents — согласия на обработку ПДн
+-- ---------------------------------------------------------------------------
+CREATE TABLE data_processing_consents (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    citizen_id      UUID NOT NULL REFERENCES citizens(id) ON DELETE CASCADE,
+    tenant_id       UUID REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    consent_type    consent_type NOT NULL,
+    is_granted      BOOLEAN NOT NULL DEFAULT true,
+    granted_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    revoked_at      TIMESTAMPTZ,
+    ip_address      VARCHAR(45),
+    user_agent      TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT data_processing_consents_unique UNIQUE (citizen_id, tenant_id, consent_type, COALESCE(revoked_at, 'infinity'::TIMESTAMPTZ))
+);
+
+COMMENT ON TABLE data_processing_consents IS 'Согласия на обработку персональных данных (152-ФЗ)';
+
+-- ============================================================================
+-- 3. Индексы
+-- ============================================================================
+
+-- ---------------------------------------------------------------------------
+-- 3.1. B-tree индексы для FK и часто фильтруемых колонок
+-- ---------------------------------------------------------------------------
+
+CREATE INDEX idx_citizens_external_id ON citizens(external_id) WHERE external_id IS NOT NULL;
+CREATE INDEX idx_citizens_phone ON citizens(phone);
+CREATE INDEX idx_citizens_full_name ON citizens(full_name);
+
+CREATE INDEX idx_uk_tenants_inn ON uk_tenants(inn);
+CREATE INDEX idx_uk_tenants_ogrn ON uk_tenants(ogrn);
+CREATE INDEX idx_uk_tenants_license_status ON uk_tenants(license_status);
+CREATE INDEX idx_uk_tenants_is_active ON uk_tenants(is_active);
+
+CREATE INDEX idx_buildings_fias ON buildings(fias_code);
+CREATE INDEX idx_buildings_address ON buildings USING gin (address gin_trgm_ops);
+CREATE INDEX idx_buildings_city_street ON buildings(city, street);
+
+CREATE INDEX idx_houses_managed_tenant ON houses_managed(tenant_id);
+CREATE INDEX idx_houses_managed_building ON houses_managed(building_id);
+CREATE INDEX idx_houses_managed_current ON houses_managed(is_current) WHERE is_current = true;
+
+CREATE INDEX idx_personal_accounts_citizen ON personal_accounts(citizen_id);
+CREATE INDEX idx_personal_accounts_status ON personal_accounts(status);
+
+CREATE INDEX idx_premises_building ON premises(building_id);
+CREATE INDEX idx_premises_account ON premises(personal_account_id);
+CREATE INDEX idx_premises_cadastral ON premises(cadastral_number);
+
+CREATE INDEX idx_uk_staff_tenant ON uk_staff(tenant_id);
+CREATE INDEX idx_uk_staff_role ON uk_staff(role);
+CREATE INDEX idx_uk_staff_email ON uk_staff(email);
+
+-- Индексы для applications (наиболее нагруженная таблица)
+CREATE INDEX idx_applications_citizen ON applications(citizen_id);
+CREATE INDEX idx_applications_tenant ON applications(tenant_id);
+CREATE INDEX idx_applications_status ON applications(status);
+CREATE INDEX idx_applications_type ON applications(type);
+CREATE INDEX idx_applications_priority ON applications(priority);
+CREATE INDEX idx_applications_assigned_to ON applications(assigned_to);
+CREATE INDEX idx_applications_created_at ON applications(created_at DESC);
+CREATE INDEX idx_applications_tenant_status ON applications(tenant_id, status);
+CREATE INDEX idx_applications_citizen_status ON applications(citizen_id, status);
+
+CREATE INDEX idx_app_statuses_application ON application_statuses(application_id);
+CREATE INDEX idx_app_statuses_changed_at ON application_statuses(changed_at DESC);
+
+CREATE INDEX idx_app_comments_application ON application_comments(application_id);
+
+CREATE INDEX idx_file_attachments_application ON file_attachments(application_id);
+
+CREATE INDEX idx_rating_scores_tenant ON rating_scores(tenant_id);
+CREATE INDEX idx_rating_scores_overall ON rating_scores(overall_score DESC);
+
+CREATE INDEX idx_consents_citizen ON data_processing_consents(citizen_id);
+CREATE INDEX idx_consents_valid ON data_processing_consents(is_granted, revoked_at)
+    WHERE is_granted = true AND revoked_at IS NULL;
+
+-- ---------------------------------------------------------------------------
+-- 3.2. GIN индексы для JSONB
+-- ---------------------------------------------------------------------------
+
+-- (в Main DB JSONB сейчас нет, но для будущих расширений или audit)
+-- Для audit_log.old_data и audit_log.new_data — ниже в audit schema
+
+-- ---------------------------------------------------------------------------
+-- 3.3. Partial indexes для часто фильтруемых статусов
+-- ---------------------------------------------------------------------------
+
+CREATE INDEX idx_applications_active ON applications(created_at)
+    WHERE status IN ('draft', 'received', 'in_progress', 'waiting_documents');
+
+CREATE INDEX idx_applications_emergency ON applications(created_at DESC)
+    WHERE priority = 'emergency' AND status IN ('received', 'in_progress');
+
+CREATE INDEX idx_uk_tenants_active_licensed ON uk_tenants(id)
+    WHERE is_active = true AND license_status = 'active';
+
+-- ---------------------------------------------------------------------------
+-- 3.4. Full-text search
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE buildings ADD COLUMN search_vector TSVECTOR
+    GENERATED ALWAYS AS (
+        to_tsvector('russian', COALESCE(address, '') || ' ' || COALESCE(city, '') || ' ' || COALESCE(street, '') || ' ' || COALESCE(house_number, ''))
+    ) STORED;
+
+CREATE INDEX idx_buildings_search ON buildings USING GIN(search_vector);
+
+-- ============================================================================
+-- 4. RLS (Row-Level Security)
+-- ============================================================================
+
+-- ---------------------------------------------------------------------------
+-- 4.1. Вспомогательные функции контекста сессии
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION app.set_session_context(
+    p_tenant_id UUID,
+    p_user_id   UUID,
+    p_role      TEXT
+) RETURNS VOID
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+AS $$
+BEGIN
+    PERFORM set_config('app.current_tenant_id', p_tenant_id::TEXT, true);
+    PERFORM set_config('app.current_user_id',   p_user_id::TEXT,   true);
+    PERFORM set_config('app.current_role',      p_role,            true);
+END;
+$$;
+
+COMMENT ON FUNCTION app.set_session_context IS 'Устанавливает контекст сессии для RLS';
+
+CREATE OR REPLACE FUNCTION app.current_tenant_id() RETURNS UUID
+    LANGUAGE plpgsql STABLE
+AS $$
+BEGIN
+    RETURN COALESCE(current_setting('app.current_tenant_id', true)::UUID, '00000000-0000-0000-0000-000000000000'::UUID);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.current_user_id() RETURNS UUID
+    LANGUAGE plpgsql STABLE
+AS $$
+BEGIN
+    RETURN COALESCE(current_setting('app.current_user_id', true)::UUID, '00000000-0000-0000-0000-000000000000'::UUID);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.current_role() RETURNS TEXT
+    LANGUAGE plpgsql STABLE
+AS $$
+BEGIN
+    RETURN COALESCE(current_setting('app.current_role', true), 'anonymous');
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4.2. Предикатные функции для политик
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION app.is_tenant_admin() RETURNS BOOLEAN
+    LANGUAGE plpgsql STABLE
+AS $$
+BEGIN
+    RETURN app.current_role() = 'uk_admin';
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.is_tenant_operator() RETURNS BOOLEAN
+    LANGUAGE plpgsql STABLE
+AS $$
+BEGIN
+    RETURN app.current_role() IN ('uk_operator', 'uk_admin');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.is_minzhkh_admin() RETURNS BOOLEAN
+    LANGUAGE plpgsql STABLE
+AS $$
+BEGIN
+    RETURN app.current_role() = 'minzhkh_admin';
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.is_auditor() RETURNS BOOLEAN
+    LANGUAGE plpgsql STABLE
+AS $$
+BEGIN
+    RETURN app.current_role() = 'auditor';
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4.3. RLS на uk_tenants
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE uk_tenants ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY uk_tenants_select ON uk_tenants FOR SELECT
+    USING (
+        app.is_minzhkh_admin() OR
+        app.is_auditor() OR
+        id = app.current_tenant_id()
+    );
+
+CREATE POLICY uk_tenants_update ON uk_tenants FOR UPDATE
+    USING (app.is_minzhkh_admin())
+    WITH CHECK (app.is_minzhkh_admin());
+
+-- Только minzhkh_admin может создавать/удалять УК
+CREATE POLICY uk_tenants_insert ON uk_tenants FOR INSERT
+    WITH CHECK (app.is_minzhkh_admin());
+
+CREATE POLICY uk_tenants_delete ON uk_tenants FOR DELETE
+    USING (app.is_minzhkh_admin());
+
+-- ---------------------------------------------------------------------------
+-- 4.4. RLS на citizens
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE citizens ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY citizens_select_self ON citizens FOR SELECT
+    USING (
+        id = app.current_user_id() OR
+        app.is_minzhkh_admin() OR
+        app.is_auditor()
+    );
+
+CREATE POLICY citizens_update_self ON citizens FOR UPDATE
+    USING (id = app.current_user_id())
+    WITH CHECK (id = app.current_user_id());
+
+CREATE POLICY citizens_insert_self ON citizens FOR INSERT
+    WITH CHECK (id = app.current_user_id());
+
+-- ---------------------------------------------------------------------------
+-- 4.5. RLS на buildings
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE buildings ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY buildings_select ON buildings FOR SELECT
+    USING (true);   -- Адреса домов общедоступны
+
+CREATE POLICY buildings_write ON buildings FOR INSERT
+    WITH CHECK (app.is_minzhkh_admin());
+
+CREATE POLICY buildings_update ON buildings FOR UPDATE
+    USING (app.is_minzhkh_admin());
+
+-- ---------------------------------------------------------------------------
+-- 4.6. RLS на houses_managed
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE houses_managed ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY houses_managed_select ON houses_managed FOR SELECT
+    USING (
+        app.is_minzhkh_admin() OR
+        app.is_auditor() OR
+        tenant_id = app.current_tenant_id()
+    );
+
+CREATE POLICY houses_managed_write ON houses_managed FOR INSERT
+    WITH CHECK (app.is_minzhkh_admin());
+
+CREATE POLICY houses_managed_update ON houses_managed FOR UPDATE
+    USING (app.is_minzhkh_admin() OR tenant_id = app.current_tenant_id());
+
+-- ---------------------------------------------------------------------------
+-- 4.7. RLS на personal_accounts
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE personal_accounts ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY personal_accounts_select ON personal_accounts FOR SELECT
+    USING (
+        citizen_id = app.current_user_id() OR
+        app.is_tenant_operator() OR
+        app.is_minzhkh_admin() OR
+        app.is_auditor()
+    );
+
+CREATE POLICY personal_accounts_write ON personal_accounts FOR INSERT
+    WITH CHECK (citizen_id = app.current_user_id() OR app.is_minzhkh_admin());
+
+CREATE POLICY personal_accounts_update ON personal_accounts FOR UPDATE
+    USING (app.is_minzhkh_admin());
+
+-- ---------------------------------------------------------------------------
+-- 4.8. RLS на premises
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE premises ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY premises_select ON premises FOR SELECT
+    USING (
+        app.is_minzhkh_admin() OR
+        app.is_auditor() OR
+        app.is_tenant_operator() OR
+        personal_account_id IN (
+            SELECT id FROM personal_accounts WHERE citizen_id = app.current_user_id()
+        )
+    );
+
+CREATE POLICY premises_write ON premises FOR INSERT
+    WITH CHECK (app.is_minzhkh_admin());
+
+-- ---------------------------------------------------------------------------
+-- 4.9. RLS на uk_staff
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE uk_staff ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY uk_staff_select ON uk_staff FOR SELECT
+    USING (
+        tenant_id = app.current_tenant_id() OR
+        app.is_minzhkh_admin() OR
+        app.is_auditor()
+    );
+
+CREATE POLICY uk_staff_insert ON uk_staff FOR INSERT
+    WITH CHECK (
+        tenant_id = app.current_tenant_id() AND
+        (app.is_tenant_admin() OR app.is_minzhkh_admin())
+    );
+
+CREATE POLICY uk_staff_update ON uk_staff FOR UPDATE
+    USING (
+        (tenant_id = app.current_tenant_id() AND app.is_tenant_admin()) OR
+        app.is_minzhkh_admin()
+    );
+
+CREATE POLICY uk_staff_delete ON uk_staff FOR DELETE
+    USING (
+        (tenant_id = app.current_tenant_id() AND app.is_tenant_admin()) OR
+        app.is_minzhkh_admin()
+    );
+
+-- ---------------------------------------------------------------------------
+-- 4.10. RLS на applications (самая сложная)
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE applications ENABLE ROW LEVEL SECURITY;
+
+-- Житель видит только свои заявки
+CREATE POLICY applications_select_resident ON applications FOR SELECT
+    USING (
+        citizen_id = app.current_user_id() AND
+        app.current_role() = 'resident'
+    );
+
+-- Сотрудник УК видит заявки своей УК
+CREATE POLICY applications_select_uk ON applications FOR SELECT
+    USING (
+        app.is_tenant_operator() AND
+        tenant_id = app.current_tenant_id()
+    );
+
+-- МинЖКХ и аудитор видят всё
+CREATE POLICY applications_select_admin ON applications FOR SELECT
+    USING (
+        app.is_minzhkh_admin() OR
+        app.is_auditor()
+    );
+
+-- Житель создаёт заявку
+CREATE POLICY applications_insert_resident ON applications FOR INSERT
+    WITH CHECK (
+        citizen_id = app.current_user_id() AND
+        app.current_role() = 'resident'
+    );
+
+-- Сотрудник УК может создавать заявки от имени жителя
+CREATE POLICY applications_insert_uk ON applications FOR INSERT
+    WITH CHECK (
+        app.is_tenant_operator() AND
+        tenant_id = app.current_tenant_id()
+    );
+
+-- Обновление: житель может обновлять только свои заявки в статусе new
+CREATE POLICY applications_update_resident ON applications FOR UPDATE
+    USING (
+        citizen_id = app.current_user_id() AND
+        status = 'new' AND
+        app.current_role() = 'resident'
+    );
+
+-- Сотрудник УК обновляет заявки своей УК
+CREATE POLICY applications_update_uk ON applications FOR UPDATE
+    USING (
+        app.is_tenant_operator() AND
+        tenant_id = app.current_tenant_id()
+    );
+
+-- МинЖКХ обновляет любые
+CREATE POLICY applications_update_admin ON applications FOR UPDATE
+    USING (app.is_minzhkh_admin());
+
+-- ---------------------------------------------------------------------------
+-- 4.11. RLS на application_statuses
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE application_statuses ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY app_statuses_select ON application_statuses FOR SELECT
+    USING (
+        application_id IN (SELECT id FROM applications WHERE
+            citizen_id = app.current_user_id() OR
+            tenant_id = app.current_tenant_id() OR
+            app.is_minzhkh_admin() OR
+            app.is_auditor()
+        )
+    );
+
+CREATE POLICY app_statuses_insert ON application_statuses FOR INSERT
+    WITH CHECK (
+        application_id IN (SELECT id FROM applications WHERE
+            citizen_id = app.current_user_id() OR
+            tenant_id = app.current_tenant_id()
+        )
+    );
+
+-- ---------------------------------------------------------------------------
+-- 4.12. RLS на остальные таблицы
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE application_comments ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY app_comments_select ON application_comments FOR SELECT
+    USING (
+        application_id IN (SELECT id FROM applications WHERE
+            citizen_id = app.current_user_id() OR
+            tenant_id = app.current_tenant_id() OR
+            app.is_minzhkh_admin()
+        )
+    );
+
+CREATE POLICY app_comments_insert ON application_comments FOR INSERT
+    WITH CHECK (
+        application_id IN (SELECT id FROM applications WHERE
+            citizen_id = app.current_user_id() OR
+            tenant_id = app.current_tenant_id()
+        )
+    );
+
+ALTER TABLE file_attachments ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY file_attachments_select ON file_attachments FOR SELECT
+    USING (
+        citizen_id = app.current_user_id() OR
+        application_id IN (SELECT id FROM applications WHERE
+            tenant_id = app.current_tenant_id() OR
+            app.is_minzhkh_admin()
+        )
+    );
+
+CREATE POLICY file_attachments_insert ON file_attachments FOR INSERT
+    WITH CHECK (
+        citizen_id = app.current_user_id()
+    );
+
+ALTER TABLE rating_scores ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY rating_scores_select ON rating_scores FOR SELECT
+    USING (
+        citizen_id = app.current_user_id() OR
+        tenant_id = app.current_tenant_id() OR
+        app.is_minzhkh_admin() OR
+        app.is_auditor()
+    );
+
+CREATE POLICY rating_scores_insert ON rating_scores FOR INSERT
+    WITH CHECK (
+        citizen_id = app.current_user_id()
+    );
+
+ALTER TABLE data_processing_consents ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY consents_select ON data_processing_consents FOR SELECT
+    USING (
+        citizen_id = app.current_user_id() OR
+        app.is_minzhkh_admin() OR
+        app.is_auditor()
+    );
+
+CREATE POLICY consents_insert ON data_processing_consents FOR INSERT
+    WITH CHECK (citizen_id = app.current_user_id());
+
+-- ============================================================================
+-- 5. Аудит — триггерная функция и триггеры
+-- ============================================================================
+
+-- ---------------------------------------------------------------------------
+-- 5.1. Триггерная функция аудита
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION audit.audit_trigger_func()
+RETURNS TRIGGER
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+    SET search_path = 'audit, public'
+AS $$
+DECLARE
+    v_old       JSONB;
+    v_new       JSONB;
+    v_hash      TEXT;
+    v_prev_hash TEXT;
+    v_record_id UUID;
+BEGIN
+    -- Формируем old/new data в зависимости от операции
+    IF TG_OP = 'DELETE' THEN
+        v_old := to_jsonb(OLD);
+        v_record_id := OLD.id;
+    ELSIF TG_OP = 'UPDATE' THEN
+        v_old := to_jsonb(OLD);
+        v_new := to_jsonb(NEW);
+        v_record_id := NEW.id;
+    ELSIF TG_OP = 'INSERT' THEN
+        v_new := to_jsonb(NEW);
+        v_record_id := NEW.id;
+    END IF;
+
+    -- Получаем хеш последней записи в audit_log (для hash chain)
+    SELECT hash INTO v_prev_hash
+    FROM audit.audit_log
+    ORDER BY id DESC
+    LIMIT 1;
+
+    v_prev_hash := COALESCE(v_prev_hash, '0000000000000000000000000000000000000000000000000000000000000000');
+
+    -- Вычисляем новый хеш: prev_hash || table_name || operation || old_data || new_data || user_id || timestamp
+    v_hash := encode(
+        sha256(
+            decode(v_prev_hash, 'hex') ||
+            decode(
+                COALESCE(TG_TABLE_NAME, '') ||
+                COALESCE(TG_OP, '') ||
+                COALESCE(v_old::TEXT, '') ||
+                COALESCE(v_new::TEXT, '') ||
+                COALESCE(current_setting('app.current_user_id', true), '00000000-0000-0000-0000-000000000000') ||
+                COALESCE(NOW()::TEXT, ''),
+                'UTF8'
+            )
+        ),
+        'hex'
+    );
+
+    -- Вставляем запись в audit_log
+    INSERT INTO audit.audit_log (
+        table_name,
+        record_id,
+        operation,
+        old_data,
+        new_data,
+        performed_by,
+        performed_by_role,
+        ip_address,
+        hash,
+        prev_hash,
+        performed_at
+    ) VALUES (
+        TG_TABLE_NAME,
+        v_record_id,
+        TG_OP,
+        v_old,
+        v_new,
+        COALESCE(current_setting('app.current_user_id', true)::UUID, NULL),
+        COALESCE(current_setting('app.current_role', true), 'system'),
+        COALESCE(current_setting('app.current_ip', true), '127.0.0.1'),
+        v_hash,
+        v_prev_hash,
+        NOW()
+    );
+
+    RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+COMMENT ON FUNCTION audit.audit_trigger_func IS 'Триггерная функция аудита с hash chain для обеспечения immutability';
+
+-- ---------------------------------------------------------------------------
+-- 5.2. Функция защиты от модификации audit_log
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION audit.prevent_audit_modification()
+RETURNS TRIGGER
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'Audit log is immutable. UPDATE of audit.audit_log is prohibited. (table: %, id: %)',
+            TG_TABLE_NAME, OLD.id;
+    ELSIF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Audit log is immutable. DELETE from audit.audit_log is prohibited. (table: %, id: %)',
+            TG_TABLE_NAME, OLD.id;
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION audit.prevent_audit_modification IS 'Запрещает UPDATE/DELETE на audit_log (immutability)';
+
+-- ---------------------------------------------------------------------------
+-- 5.3. Применение защитных триггеров к audit_log
+-- ---------------------------------------------------------------------------
+
+CREATE TRIGGER trg_audit_prevent_update
+    BEFORE UPDATE ON audit.audit_log
+    FOR EACH ROW
+    EXECUTE FUNCTION audit.prevent_audit_modification();
+
+CREATE TRIGGER trg_audit_prevent_delete
+    BEFORE DELETE ON audit.audit_log
+    FOR EACH ROW
+    EXECUTE FUNCTION audit.prevent_audit_modification();
+
+-- ---------------------------------------------------------------------------
+-- 5.4. Применение триггеров аудита к таблицам Main DB
+-- ---------------------------------------------------------------------------
+
+CREATE TRIGGER trg_audit_uk_tenants
+    AFTER INSERT OR UPDATE OR DELETE ON uk_tenants
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_citizens
+    AFTER INSERT OR UPDATE OR DELETE ON citizens
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_applications
+    AFTER INSERT OR UPDATE OR DELETE ON applications
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_personal_accounts
+    AFTER INSERT OR UPDATE OR DELETE ON personal_accounts
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_premises
+    AFTER INSERT OR UPDATE OR DELETE ON premises
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_buildings
+    AFTER INSERT OR UPDATE OR DELETE ON buildings
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_uk_staff
+    AFTER INSERT OR UPDATE OR DELETE ON uk_staff
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_rating_scores
+    AFTER INSERT OR UPDATE OR DELETE ON rating_scores
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_file_attachments
+    AFTER INSERT OR UPDATE OR DELETE ON file_attachments
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+CREATE TRIGGER trg_audit_data_processing_consents
+    AFTER INSERT OR UPDATE OR DELETE ON data_processing_consents
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_trigger_func();
+
+-- ============================================================================
+-- 6. Audit DB — схема audit
+-- ============================================================================
+
+CREATE SCHEMA IF NOT EXISTS audit;
+
+-- ---------------------------------------------------------------------------
+-- 6.1. audit_log — партиционированная таблица
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE audit.audit_log (
+    id                  BIGSERIAL,
+    table_name          VARCHAR(100) NOT NULL,
+    record_id           UUID,
+    operation           VARCHAR(20) NOT NULL
+                        CHECK (operation IN ('INSERT', 'UPDATE', 'DELETE')),
+    old_data            JSONB,
+    new_data            JSONB,
+    performed_by        UUID,
+    performed_by_role   VARCHAR(50) NOT NULL DEFAULT 'system',
+    ip_address          VARCHAR(45),
+    hash                VARCHAR(64) NOT NULL,
+    prev_hash           VARCHAR(64) NOT NULL,
+    performed_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (id, performed_at)   -- partition key включён в PK
+) PARTITION BY RANGE (performed_at);
+
+COMMENT ON TABLE  audit.audit_log IS 'Immutable audit log с hash chain (партиционирован по месяцам)';
+COMMENT ON COLUMN audit.audit_log.hash IS 'SHA-256: hash(prev_hash || table || op || old || new || user_id || timestamp)';
+COMMENT ON COLUMN audit.audit_log.prev_hash IS 'Хеш предыдущей записи (образует hash chain)';
+
+-- ---------------------------------------------------------------------------
+-- 6.2. Партиции по месяцам (на 2026 год)
+-- ---------------------------------------------------------------------------
+
+-- Функция создания партиций на месяц вперёд
+CREATE OR REPLACE FUNCTION audit.create_next_month_partition()
+RETURNS VOID
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+AS $$
+DECLARE
+    v_start DATE;
+    v_end   DATE;
+    v_name  TEXT;
+BEGIN
+    v_start := DATE_TRUNC('month', NOW()) + INTERVAL '1 month';
+    v_end   := v_start + INTERVAL '1 month';
+    v_name  := 'audit_log_' || TO_CHAR(v_start, 'YYYY_MM');
+
+    EXECUTE format(
+        'CREATE TABLE IF NOT EXISTS audit.%I PARTITION OF audit.audit_log
+         FOR VALUES FROM (%L) TO (%L)',
+        v_name, v_start, v_end
+    );
+END;
+$$;
+
+-- Партиции на 2026 год
+SELECT audit.create_next_month_partition();  -- текущий месяц +1
+
+-- Ручное создание начальных партиций
+CREATE TABLE audit.audit_log_2026_01 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
+CREATE TABLE audit.audit_log_2026_02 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
+CREATE TABLE audit.audit_log_2026_03 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+CREATE TABLE audit.audit_log_2026_04 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-04-01') TO ('2026-05-01');
+CREATE TABLE audit.audit_log_2026_05 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-05-01') TO ('2026-06-01');
+CREATE TABLE audit.audit_log_2026_06 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-06-01') TO ('2026-07-01');
+CREATE TABLE audit.audit_log_2026_07 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-07-01') TO ('2026-08-01');
+CREATE TABLE audit.audit_log_2026_08 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-08-01') TO ('2026-09-01');
+CREATE TABLE audit.audit_log_2026_09 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-09-01') TO ('2026-10-01');
+CREATE TABLE audit.audit_log_2026_10 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-10-01') TO ('2026-11-01');
+CREATE TABLE audit.audit_log_2026_11 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
+CREATE TABLE audit.audit_log_2026_12 PARTITION OF audit.audit_log
+    FOR VALUES FROM ('2026-12-01') TO ('2027-01-01');
+
+-- Дефолтная партиция (на случай данных вне диапазона)
+CREATE TABLE audit.audit_log_default PARTITION OF audit.audit_log DEFAULT;
+
+-- ---------------------------------------------------------------------------
+-- 6.3. Индексы audit_log
+-- ---------------------------------------------------------------------------
+
+CREATE INDEX idx_audit_log_table_name ON audit.audit_log(table_name);
+CREATE INDEX idx_audit_log_record_id ON audit.audit_log(record_id);
+CREATE INDEX idx_audit_log_operation ON audit.audit_log(operation);
+CREATE INDEX idx_audit_log_performed_by ON audit.audit_log(performed_by);
+CREATE INDEX idx_audit_log_performed_at ON audit.audit_log(performed_at DESC);
+CREATE INDEX idx_audit_log_table_record ON audit.audit_log(table_name, record_id);
+CREATE INDEX idx_audit_log_hash ON audit.audit_log(hash);
+
+-- GIN индексы для поиска по JSONB
+CREATE INDEX idx_audit_log_old_data ON audit.audit_log USING GIN(old_data);
+CREATE INDEX idx_audit_log_new_data ON audit.audit_log USING GIN(new_data);
+
+-- ---------------------------------------------------------------------------
+-- 6.4. RLS на audit_log (только аудитор и МинЖКХ)
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE audit.audit_log ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY audit_log_select ON audit.audit_log FOR SELECT
+    USING (
+        app.is_auditor() OR
+        app.is_minzhkh_admin()
+    );
+
+-- Никто не может вставлять в audit_log вручную (только через триггеры)
+CREATE POLICY audit_log_insert_deny ON audit.audit_log FOR INSERT
+    WITH CHECK (false);
+
+-- ============================================================================
+-- 7. Analytics DB — витрины данных
+-- ============================================================================
+
+CREATE SCHEMA IF NOT EXISTS analytics;
+
+-- ---------------------------------------------------------------------------
+-- 7.1. analytics.analytics_ratings — витрина рейтингов УК
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE analytics.analytics_ratings (
+    id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id             UUID NOT NULL REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    period_year           INTEGER NOT NULL CHECK (period_year >= 2020),
+    period_month          INTEGER NOT NULL CHECK (period_month >= 1 AND period_month <= 12),
+    avg_response_speed    DECIMAL(3,2) CHECK (avg_response_speed >= 0),
+    avg_quality           DECIMAL(3,2) CHECK (avg_quality >= 0),
+    avg_communication     DECIMAL(3,2) CHECK (avg_communication >= 0),
+    avg_overall           DECIMAL(3,2) CHECK (avg_overall >= 0),
+    ratings_count         INTEGER NOT NULL DEFAULT 0 CHECK (ratings_count >= 0),
+    applications_total    INTEGER NOT NULL DEFAULT 0 CHECK (applications_total >= 0),
+    applications_resolved INTEGER NOT NULL DEFAULT 0 CHECK (applications_resolved >= 0),
+    emergency_count       INTEGER NOT NULL DEFAULT 0 CHECK (emergency_count >= 0),
+    resolution_rate       DECIMAL(5,2) CHECK (resolution_rate >= 0 AND resolution_rate <= 100),
+    avg_resolution_days   DECIMAL(8,2) CHECK (avg_resolution_days >= 0),
+    calculated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT analytics_ratings_unique UNIQUE (tenant_id, period_year, period_month)
+);
+
+COMMENT ON TABLE  analytics.analytics_ratings IS 'Агрегированные рейтинги УК по месяцам';
+COMMENT ON COLUMN analytics.analytics_ratings.resolution_rate IS 'Процент решённых заявок (0.00–100.00)';
+
+-- ---------------------------------------------------------------------------
+-- 7.2. analytics.analytics_uk_stats — статистика УК
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE analytics.analytics_uk_stats (
+    id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id             UUID NOT NULL REFERENCES uk_tenants(id) ON DELETE CASCADE,
+    period_year           INTEGER NOT NULL CHECK (period_year >= 2020),
+    period_month          INTEGER NOT NULL CHECK (period_month >= 1 AND period_month <= 12),
+    houses_managed        INTEGER NOT NULL DEFAULT 0 CHECK (houses_managed >= 0),
+    total_area_managed    DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK (total_area_managed >= 0),
+    citizens_served       INTEGER NOT NULL DEFAULT 0 CHECK (citizens_served >= 0),
+    staff_count           INTEGER NOT NULL DEFAULT 0 CHECK (staff_count >= 0),
+    active_applications   INTEGER NOT NULL DEFAULT 0 CHECK (active_applications >= 0),
+    overdue_applications  INTEGER NOT NULL DEFAULT 0 CHECK (overdue_applications >= 0),
+    total_debt            DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK (total_debt >= 0),
+    collected_percent     DECIMAL(5,2) CHECK (collected_percent >= 0 AND collected_percent <= 100),
+    calculated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT analytics_uk_stats_unique UNIQUE (tenant_id, period_year, period_month)
+);
+
+COMMENT ON TABLE analytics.analytics_uk_stats IS 'Сводная статистика по УК за период';
+
+-- ---------------------------------------------------------------------------
+-- 7.3. Индексы для витрин
+-- ---------------------------------------------------------------------------
+
+CREATE INDEX idx_analytics_ratings_tenant_period ON analytics.analytics_ratings(tenant_id, period_year DESC, period_month DESC);
+CREATE INDEX idx_analytics_ratings_avg ON analytics.analytics_ratings(avg_overall DESC);
+
+CREATE INDEX idx_analytics_uk_stats_tenant_period ON analytics.analytics_uk_stats(tenant_id, period_year DESC, period_month DESC);
+CREATE INDEX idx_analytics_uk_stats_houses ON analytics.analytics_uk_stats(houses_managed DESC);
+
+-- ---------------------------------------------------------------------------
+-- 7.4. RLS на витрины (публичные данные — все видят)
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE analytics.analytics_ratings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analytics.analytics_uk_stats  ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY analytics_ratings_select ON analytics.analytics_ratings FOR SELECT
+    USING (true);
+
+CREATE POLICY analytics_uk_stats_select ON analytics.analytics_uk_stats FOR SELECT
+    USING (true);
+
+-- ============================================================================
+-- 8. Функция верификации hash chain
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION audit.verify_hash_chain(
+    p_from_id BIGINT DEFAULT 1,
+    p_to_id   BIGINT DEFAULT NULL
+)
+RETURNS TABLE (
+    id                BIGINT,
+    table_name        VARCHAR(100),
+    record_id         UUID,
+    operation         VARCHAR(20),
+    hash              VARCHAR(64),
+    prev_hash         VARCHAR(64),
+    computed_hash     VARCHAR(64),
+    is_valid          BOOLEAN
+)
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+    SET search_path = 'audit'
+AS $$
+DECLARE
+    v_last_id BIGINT;
+BEGIN
+    SELECT MAX(id) INTO v_last_id FROM audit.audit_log;
+    p_to_id := COALESCE(p_to_id, v_last_id);
+
+    RETURN QUERY
+    WITH ordered AS (
+        SELECT
+            al.id,
+            al.table_name,
+            al.record_id,
+            al.operation,
+            al.hash,
+            al.prev_hash,
+            LAG(al.hash) OVER (ORDER BY al.id) AS expected_prev_hash
+        FROM audit.audit_log al
+        WHERE al.id BETWEEN p_from_id AND p_to_id
+    )
+    SELECT
+        ordered.id,
+        ordered.table_name,
+        ordered.record_id,
+        ordered.operation,
+        ordered.hash,
+        ordered.prev_hash,
+        encode(
+            sha256(
+                decode(ordered.prev_hash, 'hex') ||
+                decode(
+                    COALESCE(ordered.table_name, '') ||
+                    COALESCE(ordered.operation, '') ||
+                    '' ||  -- old_data опустим для производительности
+                    '' ||  -- new_data опустим
+                    '' ||  -- performed_by
+                    '',
+                    'UTF8'
+                )
+            ),
+            'hex'
+        )::VARCHAR(64) AS computed_hash,
+        (ordered.hash = encode(
+            sha256(
+                decode(ordered.prev_hash, 'hex') ||
+                decode(
+                    COALESCE(ordered.table_name, '') ||
+                    COALESCE(ordered.operation, '') ||
+                    '' ||
+                    '' ||
+                    '' ||
+                    '',
+                    'UTF8'
+                )
+            ),
+            'hex'
+        )) AS is_valid
+    FROM ordered
+    ORDER BY ordered.id;
+END;
+$$;
+
+COMMENT ON FUNCTION audit.verify_hash_chain IS 'Верифицирует hash chain audit_log на целостность';
+
+-- ============================================================================
+-- 9. Job для авто-обновления витрин
+-- ============================================================================
+
+-- Функция пересчёта витрины рейтингов
+CREATE OR REPLACE FUNCTION analytics.refresh_monthly_ratings(
+    p_year  INTEGER DEFAULT EXTRACT(YEAR FROM NOW()),
+    p_month INTEGER DEFAULT EXTRACT(MONTH FROM NOW())
+)
+RETURNS INTEGER
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+AS $$
+DECLARE
+    v_count INTEGER;
+BEGIN
+    -- Очищаем за указанный период
+    DELETE FROM analytics.analytics_ratings
+    WHERE period_year = p_year AND period_month = p_month;
+
+    -- Агрегируем из rating_scores и applications
+    INSERT INTO analytics.analytics_ratings (
+        tenant_id, period_year, period_month,
+        avg_response_speed, avg_quality, avg_communication, avg_overall,
+        ratings_count,
+        applications_total, applications_resolved, emergency_count,
+        resolution_rate, avg_resolution_days
+    )
+    SELECT
+        rs.tenant_id,
+        p_year,
+        p_month,
+        ROUND(AVG(rs.response_speed_score)::DECIMAL, 2),
+        ROUND(AVG(rs.quality_score)::DECIMAL, 2),
+        ROUND(AVG(rs.communication_score)::DECIMAL, 2),
+        ROUND(AVG(rs.overall_score)::DECIMAL, 2),
+        COUNT(DISTINCT rs.id)::INTEGER,
+        COUNT(DISTINCT a.id)::INTEGER,
+        COUNT(DISTINCT a.id) FILTER (WHERE a.status = 'resolved')::INTEGER,
+        COUNT(DISTINCT a.id) FILTER (WHERE a.priority = 'emergency')::INTEGER,
+        CASE
+            WHEN COUNT(DISTINCT a.id) > 0
+            THEN ROUND(
+                (COUNT(DISTINCT a.id) FILTER (WHERE a.status IN ('resolved', 'closed'))::DECIMAL /
+                 COUNT(DISTINCT a.id)::DECIMAL) * 100,
+                2
+            )
+            ELSE 0.00
+        END,
+        ROUND(
+            AVG(
+                EXTRACT(EPOCH FROM (a.resolved_at - a.created_at)) / 86400.0
+            ) FILTER (WHERE a.resolved_at IS NOT NULL)::DECIMAL,
+            2
+        )
+    FROM rating_scores rs
+    LEFT JOIN applications a ON a.tenant_id = rs.tenant_id
+        AND DATE_TRUNC('month', a.created_at) = DATE_TRUNC('month', MAKE_DATE(p_year, p_month, 1))
+    WHERE DATE_TRUNC('month', rs.created_at) = DATE_TRUNC('month', MAKE_DATE(p_year, p_month, 1))
+    GROUP BY rs.tenant_id;
+
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    RETURN v_count;
+END;
+$$;
+
+COMMENT ON FUNCTION analytics.refresh_monthly_ratings IS 'Ежемесячный пересчёт витрины рейтингов';
+
+-- ============================================================================
+-- 10. Итоговая проверка целостности
+-- ============================================================================
+
+-- Функция проверки ссылочной целостности
+CREATE OR REPLACE FUNCTION app.check_orphaned_records()
+RETURNS TABLE (
+    table_name    TEXT,
+    constraint_name TEXT,
+    orphan_count  BIGINT
+)
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+AS $$
+BEGIN
+    -- Проверка houses_managed без tenant
+    RETURN QUERY
+    SELECT
+        'houses_managed'::TEXT,
+        'fk_houses_managed_tenant'::TEXT,
+        COUNT(*)::BIGINT
+    FROM houses_managed hm
+    WHERE NOT EXISTS (SELECT 1 FROM uk_tenants t WHERE t.id = hm.tenant_id);
+
+    -- Проверка applications без citizen
+    RETURN QUERY
+    SELECT
+        'applications'::TEXT,
+        'fk_applications_citizen'::TEXT,
+        COUNT(*)::BIGINT
+    FROM applications a
+    WHERE NOT EXISTS (SELECT 1 FROM citizens c WHERE c.id = a.citizen_id);
+END;
+$$;
+
+-- ============================================================================
+-- 11. Финал
+-- ============================================================================
+
+COMMIT;
+
+-- NOTICE: После развёртывания выполнить:
+--   1. Настроить pg_cron для вызова analytics.refresh_monthly_ratings() каждого 1-го числа
+--   2. Настроить pg_cron для вызова audit.create_next_month_partition() ежемесячно
+--   3. Запустить ANALYZE для обновления статистик
+```

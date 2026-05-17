@@ -1,0 +1,901 @@
+{
+  "project": "УК Осетия — Государственный портал ЖКХ РСО-Алания",
+  "version": "1.0.0",
+  "created_at": "2026-05-17",
+  "total_estimated_effort_days": 420,
+  "phases": [
+    {
+      "id": "phase-0",
+      "name": "Foundation: Database + Auth",
+      "order": 0,
+      "estimated_effort_days": 45,
+      "description": "Базовая инфраструктура: схемы БД, RLS, аутентификация ЕСИА, 2FA, TOTP, настройка окружений",
+      "tasks": [
+        {
+          "id": "P0-T1",
+          "title": "Настройка монорепозитория (Nx/NestJS/Next.js)",
+          "description": "Инициализация Nx workspace, настройка NestJS backend, Next.js frontend, общие библиотеки (types, validation, utils)",
+          "dependencies": [],
+          "estimated_effort_days": 3,
+          "deliverables": ["Рабочий монорепозиторий с lint/test/build"],
+          "acceptance_criteria": [
+            "nx run-many --target=build проходит без ошибок",
+            "HMR работает для backend и frontend",
+            "ESLint + Prettier настроены"
+          ],
+          "assignee_role": "DevOps / Lead BE"
+        },
+        {
+          "id": "P0-T2",
+          "title": "Схема Main DB + миграции",
+          "description": "Создание всех таблиц Main DB, enum-типов, индексов, constraints согласно DATABASE_SCHEMA.mermaid",
+          "dependencies": ["P0-T1"],
+          "estimated_effort_days": 5,
+          "deliverables": ["TypeORM/Knex миграции", "ER-диаграмма"],
+          "acceptance_criteria": [
+            "Все 14 таблиц созданы",
+            "Все FK, CHECK, UNIQUE constraints работают",
+            "rollback миграции работает"
+          ],
+          "assignee_role": "Backend DB Engineer"
+        },
+        {
+          "id": "P0-T3",
+          "title": "RLS-функции и политики",
+          "description": "Создание функций set_session_context, ролей БД, RLS-политик на все таблицы для всех 5 ролей",
+          "dependencies": ["P0-T2"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Миграция RLS", "Тесты изоляции"],
+          "acceptance_criteria": [
+            "Пользователь УК-A не видит данные УК-Б",
+            "Житель видит только свои заявки",
+            "Админ МинЖКХ видит всё",
+            "Аудитор только SELECT"
+          ],
+          "assignee_role": "Backend DB Engineer"
+        },
+        {
+          "id": "P0-T4",
+          "title": "Immutable Audit Log DB",
+          "description": "Создание audit DB, таблицы audit_log с hash chain, триггеров на все критичные таблицы, функции verify_chain",
+          "dependencies": ["P0-T3"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Audit DB schema", "Триггеры immutability", "Верификатор chain"],
+          "acceptance_criteria": [
+            "Любой INSERT/UPDATE/DELETE в Main DB записывается в audit_log",
+            "DELETE из audit_log вызывает исключение",
+            "Хэш-цепочка верифицируется"
+          ],
+          "assignee_role": "Backend DB Engineer"
+        },
+        {
+          "id": "P0-T5",
+          "title": "Интеграция с ЕСИА (OIDC)",
+          "description": "OIDC client, PKCE flow, JWKS validation, маппинг пользователя, session management в Redis",
+          "dependencies": ["P0-T1"],
+          "estimated_effort_days": 7,
+          "deliverables": ["ESIAModule NestJS", "ESIA login page", "Token storage"],
+          "acceptance_criteria": [
+            "Flow: redirect → auth → callback → session создана",
+            "Refresh token работает",
+            "Logout → session удалена"
+          ],
+          "assignee_role": "Backend Auth Engineer"
+        },
+        {
+          "id": "P0-T6",
+          "title": "2FA (TOTP) для УК",
+          "description": "Генерация secret, QR-код, валидация, backup codes, принудительное включение при первом входе",
+          "dependencies": ["P0-T5"],
+          "estimated_effort_days": 4,
+          "deliverables": ["TFAModule", "QR page", "Backup codes flow"],
+          "acceptance_criteria": [
+            "TOTP-код генерируется и верифицируется",
+            "8 резервных кодов работают",
+            "Без 2FA нельзя войти в УК-кабинет"
+          ],
+          "assignee_role": "Backend Auth Engineer"
+        },
+        {
+          "id": "P0-T7",
+          "title": "Инфраструктура: Redis + MinIO + CI/CD",
+          "description": "Docker Compose для локальной разработки, Redis Cluster config, MinIO buckets, CI/CD (GitHub Actions), GitHub Container Registry",
+          "dependencies": ["P0-T1"],
+          "estimated_effort_days": 5,
+          "deliverables": [
+            "docker-compose.yml",
+            "GitHub Actions workflows",
+            "Terraform или Ansible скрипты"
+          ],
+          "assignee_role": "DevOps Engineer"
+        },
+        {
+          "id": "P0-T8",
+          "title": "Rate Limiting + Session Management",
+          "description": "NestJS ThrottlerModule (Redis store), rate limit tiers, sliding window, сессии в Redis с device fingerprinting",
+          "dependencies": ["P0-T5", "P0-T7"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Rate limit config", "Session module", "Device fingerprint"],
+          "acceptance_criteria": [
+            "10 req/min для анонимных",
+            "100 req/min для жителей",
+            "500 req/min для УК",
+            "5 req/min на login endpoint"
+          ],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P0-T9",
+          "title": "УКЭП для МинЖКХ (JWT + CMS)",
+          "description": "Валидация сертификата УКЭП, подпись challenge, JWT issuance на основе КЭП",
+          "dependencies": ["P0-T5"],
+          "estimated_effort_days": 5,
+          "deliverables": ["CA login module", "CMS/PKCS#7 validation"],
+          "acceptance_criteria": [
+            "Подпись challenge верифицируется",
+            "Сертификат проверен (Корневой УЦ)",
+            "Только владелец сертификата получает доступ"
+          ],
+          "assignee_role": "Security Engineer"
+        },
+        {
+          "id": "P0-T10",
+          "title": "Шифрование ПДн (pgcrypto AEC-256-GCM)",
+          "description": "Шифрование столбцов phone, email, snils в citizens; ключи в Vault; маскирование для операторов УК",
+          "dependencies": ["P0-T2", "P0-T7"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Шифрование на уровне приложения", "Masking functions"],
+          "acceptance_criteria": [
+            "ПДн в БД зашифрованы",
+            "Маскирование для uk_operator работает",
+            "Полный доступ только у uk_admin и владельца"
+          ],
+          "assignee_role": "Security Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-1",
+      "name": "Core Domain: UK + Applications",
+      "order": 1,
+      "estimated_effort_days": 65,
+      "dependencies": ["phase-0"],
+      "description": "Ядро домена: управляющие компании, заявки, статус-машина, лицевые счета, помещения, дома, RLS enforcement",
+      "tasks": [
+        {
+          "id": "P1-T1",
+          "title": "UK Tenants CRUD + реестр",
+          "description": "Модуль управляющих компаний: создание, редактирование, лицензии, staff management",
+          "dependencies": ["P0-T3"],
+          "estimated_effort_days": 5,
+          "deliverables": ["UkModule", "UkController", "UkService", "Admin UI"],
+          "acceptance_criteria": ["CRUD работает для админа МинЖКХ", "УК видит только свой профиль"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T2",
+          "title": "Граждане + лицевые счета",
+          "description": "CitizenModule: связь с ЕСИА, personal_accounts, citizen_tenant_links",
+          "dependencies": ["P0-T3", "P0-T5"],
+          "estimated_effort_days": 5,
+          "deliverables": ["CitizenModule", "PersonalAccountModule"],
+          "acceptance_criteria": ["Лицевой счёт привязан к жителю", "Житель видит свои УК"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T3",
+          "title": "Дома и помещения",
+          "description": "Buildings, premises, houses_managed — управление адресным фондом",
+          "dependencies": ["P0-T3"],
+          "estimated_effort_days": 5,
+          "deliverables": ["BuildingModule", "PremiseModule", "FiasModule"],
+          "acceptance_criteria": ["Дом привязан к УК", "Помещение в доме", "ФИАС-адрес"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T4",
+          "title": "Статус-машина заявок",
+          "description": "Application model, Event Sourcing для статусов, статус-машина со всеми переходами",
+          "dependencies": ["P1-T3"],
+          "estimated_effort_days": 8,
+          "deliverables": ["Application entity", "Status machine", "EventStore"],
+          "acceptance_criteria": ["Все 7 статусов", "Все переходы валидируются", "История сохраняется"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T5",
+          "title": "CRUD заявок + файлы",
+          "description": "Создание, редактирование, загрузка файлов в MinIO, presigned URL",
+          "dependencies": ["P1-T4", "P0-T7"],
+          "estimated_effort_days": 6,
+          "deliverables": ["ApplicationController", "FileUploadService"],
+          "acceptance_criteria": ["Заявка создаётся", "Файлы загружаются в MinIO", "ClamAV check"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T6",
+          "title": "Комментарии к заявкам",
+          "description": "Комментирование, уведомления, цитирование, вложения в комментариях",
+          "dependencies": ["P1-T5"],
+          "estimated_effort_days": 3,
+          "deliverables": ["CommentModule"],
+          "acceptance_criteria": ["Комментарий привязан к заявке", "Уведомление отправлено"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T7",
+          "title": "BullMQ очереди (core)",
+          "description": "Настройка BullMQ, очереди: applications, notifications, integrations, analytics, audit",
+          "dependencies": ["P0-T7"],
+          "estimated_effort_days": 4,
+          "deliverables": ["BullQueueModule", "Worker processes"],
+          "acceptance_criteria": ["5 queues работают", "Retry работает", "DLQ работает"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T8",
+          "title": "Уведомления (email/SMS/Push)",
+          "description": "NotificationModule: email через nodemailer/SES, SMS через СМЭВ-провайдера, push через WebPush/FCM",
+          "dependencies": ["P1-T7"],
+          "estimated_effort_days": 6,
+          "deliverables": ["NotificationModule", "EmailService", "SmsService"],
+          "acceptance_criteria": ["Email отправляется", "SMS отправляется", "Шаблоны сообщений"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P1-T9",
+          "title": "Audit триггеры (core tables)",
+          "description": "Подключение audit-триггеров ко всем core-таблицам, тестирование immutability",
+          "dependencies": ["P0-T4", "P1-T5"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Подключённые триггеры", "Chain verification"],
+          "acceptance_criteria": ["Триггеры на applications, citizens, uk_tenants", "Verify chain проходит"],
+          "assignee_role": "Backend DB Engineer"
+        },
+        {
+          "id": "P1-T10",
+          "title": "Единое API / Swagger",
+          "description": "OpenAPI через @nestjs/swagger, DTO, validation pipes, response serialization",
+          "dependencies": ["P1-T5"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Swagger UI", "API Types"],
+          "acceptance_criteria": ["Все endpoints документированы", "DTO верифицированы"],
+          "assignee_role": "Backend Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-2",
+      "name": "Resident Portal (Next.js)",
+      "order": 2,
+      "estimated_effort_days": 55,
+      "dependencies": ["phase-1"],
+      "description": "Фронтенд для жителей: авторизация через ЕСИА, подача и отслеживание заявок, личный кабинет, просмотр рейтинга УК",
+      "tasks": [
+        {
+          "id": "P2-T1",
+          "title": "Next.js 15 App Router + Layout",
+          "description": "Инициализация Next.js 15, App Router, глобальный лейаут, темы, i18n",
+          "dependencies": ["P0-T1"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Next.js app", "Layout компоненты"],
+          "acceptance_criteria": ["SSR работает", "Routing работает", "i18n настроен (русский)"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T2",
+          "title": "Server Actions client",
+          "description": "Типизированный Server Actions слой: вызовы к NestJS API, типы, DTO",
+          "dependencies": ["P2-T1", "P1-T10"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Server Actions", "API client"],
+          "acceptance_criteria": ["SA типизированы", "Ошибки обрабатываются"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T3",
+          "title": "ESIA login page + flow",
+          "description": "Кнопка «Войти через Госуслуги», редирект на ЕСИА, обработка callback, session cookie",
+          "dependencies": ["P2-T1", "P0-T5"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Login page", "Callback handler"],
+          "acceptance_criteria": ["OIDC flow работает", "Session установлена"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P2-T4",
+          "title": "Личный кабинет жителя",
+          "description": "Дашборд, мои данные, мои УК, мои лицевые счета, согласия ПДн",
+          "dependencies": ["P2-T3"],
+          "estimated_effort_days": 6,
+          "deliverables": ["Cabinet page", "Profile settings"],
+          "acceptance_criteria": ["Данные из ЕСИА отображаются", "Лицевые счета видны"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T5",
+          "title": "Подача заявки (форма)",
+          "description": "Форма подачи заявки: категория, описание, выбор адреса, загрузка файлов, предпросмотр, подтверждение",
+          "dependencies": ["P2-T4"],
+          "estimated_effort_days": 7,
+          "deliverables": ["Application form"],
+          "acceptance_criteria": ["Валидация формы", "Файлы загружаются", "Статус меняется"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T6",
+          "title": "Мои заявки (список + детали)",
+          "description": "Список заявок с фильтрацией по статусу, карточка заявки с историей",
+          "dependencies": ["P2-T5"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Application list", "Application details"],
+          "acceptance_criteria": ["Фильтрация работает", "История статусов видна"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T7",
+          "title": "Рейтинг УК (публичная страница)",
+          "description": "Список УК с рейтингом, фильтр по городу/району, детальная карточка УК",
+          "dependencies": ["P2-T4"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Rating page"],
+          "acceptance_criteria": ["Рейтинг кеширован 15 мин", "Детали УК видны"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T8",
+          "title": "Мобильная адаптация",
+          "description": "Responsive design, mobile-first подход, PWA-возможности (offline cache)",
+          "dependencies": ["P2-T6"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Mobile version"],
+          "acceptance_criteria": ["Mobile < 375px работает", "Touch-friendly UI"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T9",
+          "title": "UX/UI Kit + Design System",
+          "description": "Создание компонентов UI Kit (кнопки, формы, таблицы, модалки, тосты, файл-пикер)",
+          "dependencies": ["P2-T1"],
+          "estimated_effort_days": 7,
+          "deliverables": ["UI Kit components"],
+          "acceptance_criteria": ["Storybook", "Доступность (a11y)"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P2-T10",
+          "title": "E2E тесты портала жителя",
+          "description": "Playwright сценарии для resident flow",
+          "dependencies": ["P2-T6"],
+          "estimated_effort_days": 5,
+          "deliverables": ["E2E tests"],
+          "acceptance_criteria": ["3 основных сценария покрыты"],
+          "assignee_role": "QA Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-3",
+      "name": "UK Cabinet",
+      "order": 3,
+      "estimated_effort_days": 50,
+      "dependencies": ["phase-1"],
+      "description": "Кабинет управляющей компании: дашборд, приём/обработка заявок, отчётность, управление сотрудниками",
+      "tasks": [
+        {
+          "id": "P3-T1",
+          "title": "UK Login + 2FA",
+          "description": "Страница входа, настройка 2FA, QR, backup codes",
+          "dependencies": ["P2-T1", "P0-T6"],
+          "estimated_effort_days": 4,
+          "deliverables": ["UK Login page"],
+          "acceptance_criteria": ["2FA работает", "Backup codes работают"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P3-T2",
+          "title": "Дашборд УК",
+          "description": "Сводка: новые/в работе/просроченные, графики, KPI",
+          "dependencies": ["P3-T1"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Dashboard page"],
+          "acceptance_criteria": ["Данные real-time", "KPI отображаются"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P3-T3",
+          "title": "Приём и обработка заявок",
+          "description": "Список заявок, детали, взятие в работу, запрос документов, отклонение, выполнение",
+          "dependencies": ["P3-T2"],
+          "estimated_effort_days": 8,
+          "deliverables": ["Application processing UI"],
+          "acceptance_criteria": ["Статус-машина работает", "Комментарии работают"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P3-T4",
+          "title": "Управление сотрудниками",
+          "description": "Список сотрудников, роли, приглашение, отключение, 2FA status",
+          "dependencies": ["P3-T1"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Staff management"],
+          "acceptance_criteria": ["Роли работают", "Приглашение по email"],
+          "assignee_role": "Backend + Frontend"
+        },
+        {
+          "id": "P3-T5",
+          "title": "Отчётность УК",
+          "description": "Экспорт в Excel, графики, статистика за период",
+          "dependencies": ["P3-T3"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Reports module"],
+          "acceptance_criteria": ["Excel export", "Графики"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P3-T6",
+          "title": "Акт выполненных работ (PDF)",
+          "description": "Генерация PDF с актом выполненных работ, подпись",
+          "dependencies": ["P3-T3"],
+          "estimated_effort_days": 4,
+          "deliverables": ["PDF generator"],
+          "acceptance_criteria": ["PDF генерируется", "Можно скачать"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P3-T7",
+          "title": "Массовые операции",
+          "description": "Массовое изменение статуса, фильтрация, поиск",
+          "dependencies": ["P3-T3"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Batch operations"],
+          "acceptance_criteria": ["Batch update работает"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P3-T8",
+          "title": "E2E тесты кабинета УК",
+          "description": "Playwright сценарии для UK flow",
+          "dependencies": ["P3-T5"],
+          "estimated_effort_days": 5,
+          "deliverables": ["E2E tests"],
+          "acceptance_criteria": ["4 сценария покрыты"],
+          "assignee_role": "QA Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-4",
+      "name": "Minzhkh Cabinet",
+      "order": 4,
+      "estimated_effort_days": 45,
+      "dependencies": ["phase-1"],
+      "description": "Кабинет МинЖКХ: контроль УК, аналитика, рейтинги, блокировки",
+      "tasks": [
+        {
+          "id": "P4-T1",
+          "title": "УКЭП login page",
+          "description": "Выбор сертификата, подпись challenge, вход",
+          "dependencies": ["P2-T1", "P0-T9"],
+          "estimated_effort_days": 5,
+          "deliverables": ["CA Login page"],
+          "acceptance_criteria": ["КЭП вход работает"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P4-T2",
+          "title": "Реестр УК",
+          "description": "Таблица всех УК, фильтры, поиск, детали, лицензии",
+          "dependencies": ["P4-T1"],
+          "estimated_effort_days": 6,
+          "deliverables": ["UK registry"],
+          "acceptance_criteria": ["400+ УК отображаются", "Поиск/фильтрация"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P4-T3",
+          "title": "Аналитика и рейтинг",
+          "description": "Формула рейтинга, дашборд KPI, топ/анти-топ, гео-карта",
+          "dependencies": ["P4-T2"],
+          "estimated_effort_days": 8,
+          "deliverables": ["Analytics dashboard"],
+          "acceptance_criteria": ["Рейтинг рассчитывается", "Графики работают"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P4-T4",
+          "title": "Модерация УК",
+          "description": "Блокировка/приостановка УК, эскалация, принудительное перераспределение",
+          "dependencies": ["P4-T2"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Moderation tools"],
+          "acceptance_criteria": ["Блокировка УК изолирует её", "Уведомления жителям"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P4-T5",
+          "title": "Экспорт отчётов (PDF/Excel)",
+          "description": "Генерация и выгрузка отчётов, планировщик периодических отчётов",
+          "dependencies": ["P4-T3"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Export module"],
+          "acceptance_criteria": ["PDF/Excel export", "Scheduled reports"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P4-T6",
+          "title": "Журнал аудита (просмотр)",
+          "description": "UI для просмотра audit_log, поиск по таблице/операции/дате",
+          "dependencies": ["P4-T2", "P0-T4"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Audit log viewer"],
+          "acceptance_criteria": ["Поиск по audit_log", "Chain verification UI"],
+          "assignee_role": "Fullstack Engineer"
+        },
+        {
+          "id": "P4-T7",
+          "title": "E2E тесты кабинета МинЖКХ",
+          "description": "Playwright сценарии",
+          "dependencies": ["P4-T5"],
+          "estimated_effort_days": 5,
+          "deliverables": ["E2E tests"],
+          "acceptance_criteria": ["4 сценария покрыты"],
+          "assignee_role": "QA Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-5",
+      "name": "Integrations",
+      "order": 5,
+      "estimated_effort_days": 55,
+      "dependencies": ["phase-1"],
+      "description": "Интеграция с ГИС ЖКХ, СМЭВ, ФИАС, ЕГРН, внешние webhook'и",
+      "tasks": [
+        {
+          "id": "P5-T1",
+          "title": "SOAP-клиент ГИС ЖКХ",
+          "description": "WSDL to TS codegen, SOAP-клиент с mTLS, подпись КЭП",
+          "dependencies": ["P1-T7"],
+          "estimated_effort_days": 8,
+          "deliverables": ["GisHousingClient"],
+          "acceptance_criteria": ["SOAP запросы работают", "mTLS настроен"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T2",
+          "title": "Выгрузка реестра домов",
+          "description": "Ежедневная выгрузка реестра домов из УК в ГИС ЖКХ",
+          "dependencies": ["P5-T1"],
+          "estimated_effort_days": 5,
+          "deliverables": ["House registry sync"],
+          "acceptance_criteria": ["Данные выгружаются", "Лог ошибок"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T3",
+          "title": "Выгрузка заявок в ГИС ЖКХ",
+          "description": "Real-time выгрузка заявок при смене статуса",
+          "dependencies": ["P5-T1", "P1-T4"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Application sync"],
+          "acceptance_criteria": ["Заявка выгружается при создании", "Статус синхронизируется"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T4",
+          "title": "СМЭВ клиент",
+          "description": "HTTP-клиент с mTLS, подпись, async callback controller",
+          "dependencies": ["P1-T7"],
+          "estimated_effort_days": 7,
+          "deliverables": ["SmevClient", "SmevCallbackController"],
+          "acceptance_criteria": ["Запрос отправлен", "Callback обработан"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T5",
+          "title": "Запросы через СМЭВ (ФНС, Росреестр)",
+          "description": "Запрос сведений о помещении, УК, жителе",
+          "dependencies": ["P5-T4"],
+          "estimated_effort_days": 6,
+          "deliverables": ["Smev queries"],
+          "acceptance_criteria": ["Each query returns data", "Retry работает"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T6",
+          "title": "Синхронизация ФИАС",
+          "description": "Полная загрузка + daily diff, полнотекстовый поиск",
+          "dependencies": ["P1-T3"],
+          "estimated_effort_days": 5,
+          "deliverables": ["FiasSyncModule"],
+          "acceptance_criteria": ["Адреса загружены", "Поиск работает"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T7",
+          "title": "Webhook'и и callback'и",
+          "description": "Входящие webhook (HMAC/mTLS), исходящие webhook с подписью",
+          "dependencies": ["P1-T7"],
+          "estimated_effort_days": 4,
+          "deliverables": ["WebhookModule"],
+          "acceptance_criteria": ["HMAC верифицируется", "Retry работает"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T8",
+          "title": "Синхронизация реестра УК + лицензий",
+          "description": "Ежедневная проверка лицензий, авто-деактивация",
+          "dependencies": ["P5-T1"],
+          "estimated_effort_days": 4,
+          "deliverables": ["License sync"],
+          "acceptance_criteria": ["УК с отозванной лицензией деактивируется", "Уведомление МинЖКХ"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P5-T9",
+          "title": "Integration E2E + Contract tests",
+          "description": "Тестирование integration flows с WireMock",
+          "dependencies": ["P5-T8"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Integration tests"],
+          "acceptance_criteria": ["All flows tested"],
+          "assignee_role": "QA Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-6",
+      "name": "Analytics & Rating",
+      "order": 6,
+      "estimated_effort_days": 40,
+      "dependencies": ["phase-1"],
+      "description": "Аналитическая БД, расчёт рейтингов, витрины данных, дашборды",
+      "tasks": [
+        {
+          "id": "P6-T1",
+          "title": "Analytics DB (ClickHouse)",
+          "description": "Создание Analytics DB, витрины, CDC или scheduled sync из Main DB",
+          "dependencies": ["P0-T1"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Analytics DB schema"],
+          "acceptance_criteria": ["Данные синхронизируются", "Обезличивание ПДн"],
+          "assignee_role": "Backend DB Engineer"
+        },
+        {
+          "id": "P6-T2",
+          "title": "Формула рейтинга УК",
+          "description": "Расчёт рейтинга: время ответа (30%) + решения (25%) + оценки (25%) + просрочки (20%)",
+          "dependencies": ["P6-T1", "P1-T4"],
+          "estimated_effort_days": 6,
+          "deliverables": ["Rating formula", "Rating job"],
+          "acceptance_criteria": ["Рейтинг считается ежедневно", "История изменений"],
+          "assignee_role": "Backend Engineer"
+        },
+        {
+          "id": "P6-T3",
+          "title": "Витрины аналитики",
+          "description": "Материализованные представления: статистика по УК, по районам, по типу заявок",
+          "dependencies": ["P6-T1"],
+          "estimated_effort_days": 6,
+          "deliverables": ["Analytics views"],
+          "acceptance_criteria": ["Data актуальна (15 мин)"],
+          "assignee_role": "Backend DB Engineer"
+        },
+        {
+          "id": "P6-T4",
+          "title": "Дашборды аналитики",
+          "description": "Графики, KPI, интерактивные фильтры, дашборд МинЖКХ",
+          "dependencies": ["P6-T3"],
+          "estimated_effort_days": 8,
+          "deliverables": ["Analytics UI"],
+          "acceptance_criteria": ["Реальное время", "Экспорт"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P6-T5",
+          "title": "Гео-аналитика (карта)",
+          "description": "Карта с распределением заявок по районам, heatmap",
+          "dependencies": ["P6-T4"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Map component"],
+          "acceptance_criteria": ["Heatmap работает"],
+          "assignee_role": "Frontend Engineer"
+        },
+        {
+          "id": "P6-T6",
+          "title": "Cache strategy + инвалидация",
+          "description": "Redis cache для рейтингов, invalidate при обновлении",
+          "dependencies": ["P6-T2"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Cache config"],
+          "acceptance_criteria": ["Cache invalidation при изменении"],
+          "assignee_role": "Backend Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-7",
+      "name": "Security Hardening & Audit",
+      "order": 7,
+      "estimated_effort_days": 35,
+      "dependencies": ["phase-0", "phase-1"],
+      "description": "Усиление безопасности: SAST/DAST, пентест, compliance, incident response",
+      "tasks": [
+        {
+          "id": "P7-T1",
+          "title": "SAST integration (SonarQube)",
+          "description": "Настройка SonarQube, quality gates, устранение critical vulns",
+          "dependencies": ["P0-T1"],
+          "estimated_effort_days": 5,
+          "deliverables": ["SonarQube config"],
+          "acceptance_criteria": ["0 critical", "0 blocker"],
+          "assignee_role": "DevOps Engineer"
+        },
+        {
+          "id": "P7-T2",
+          "title": "DAST (OWASP ZAP)",
+          "description": "Интеграция ZAP, active scan, report",
+          "dependencies": ["P2-T3"],
+          "estimated_effort_days": 5,
+          "deliverables": ["ZAP integration", "Report"],
+          "acceptance_criteria": ["No high findings"],
+          "assignee_role": "Security Engineer"
+        },
+        {
+          "id": "P7-T3",
+          "title": "Dependency scanning",
+          "description": "npm audit, Snyk, Dependabot",
+          "dependencies": ["P0-T1"],
+          "estimated_effort_days": 2,
+          "deliverables": ["Scan config"],
+          "acceptance_criteria": ["0 critical"],
+          "assignee_role": "DevOps Engineer"
+        },
+        {
+          "id": "P7-T4",
+          "title": "Penetration Testing",
+          "description": "Внешний аудит лицензированной организацией",
+          "dependencies": ["P7-T2"],
+          "estimated_effort_days": 10,
+          "deliverables": ["Pen test report"],
+          "acceptance_criteria": ["All findings fixed"],
+          "assignee_role": "External"
+        },
+        {
+          "id": "P7-T5",
+          "title": "Compliance documentation",
+          "description": "Подготовка документов для ФЗ-152, ФЗ-149, ФЗ-210",
+          "dependencies": ["P7-T4"],
+          "estimated_effort_days": 5,
+          "deliverables": ["Compliance docs"],
+          "acceptance_criteria": ["All requirements mapped"],
+          "assignee_role": "Security Engineer"
+        },
+        {
+          "id": "P7-T6",
+          "title": "Incident Response Plan",
+          "description": "План реагирования на инциденты ИБ, процедуры, контакты",
+          "dependencies": ["P7-T5"],
+          "estimated_effort_days": 3,
+          "deliverables": ["IR Plan"],
+          "acceptance_criteria": ["Утверждён"],
+          "assignee_role": "Security Engineer"
+        },
+        {
+          "id": "P7-T7",
+          "title": "Rate limiting + DoS protection hardening",
+          "description": "Усиление rate limiting, WAF-правила, DDoS-защита",
+          "dependencies": ["P0-T8"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Hardened config"],
+          "acceptance_criteria": ["Load test passes"],
+          "assignee_role": "DevOps Engineer"
+        }
+      ]
+    },
+    {
+      "id": "phase-8",
+      "name": "Testing & Go-Live",
+      "order": 8,
+      "estimated_effort_days": 30,
+      "dependencies": ["phase-2", "phase-3", "phase-4", "phase-5", "phase-6", "phase-7"],
+      "description": "Финальное тестирование, регресс, UAT, staging, production rollout, мониторинг",
+      "tasks": [
+        {
+          "id": "P8-T1",
+          "title": "Full regression test suite",
+          "description": "Прогон всех тестов: unit 500+, integration 200+, e2e 50+",
+          "dependencies": ["All phases"],
+          "estimated_effort_days": 6,
+          "deliverables": ["Test report"],
+          "acceptance_criteria": ["100% pass"],
+          "assignee_role": "QA Engineer"
+        },
+        {
+          "id": "P8-T2",
+          "title": "Load testing (k6)",
+          "description": "Нагрузочное тестирование с 400 УК, 1000 rps, 24h stability",
+          "dependencies": ["All phases"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Load test report"],
+          "acceptance_criteria": ["p95 < 500ms", "Error < 1%"],
+          "assignee_role": "QA Engineer"
+        },
+        {
+          "id": "P8-T3",
+          "title": "UAT с представителями МинЖКХ и УК",
+          "description": "Приёмочное тестирование с реальными пользователями",
+          "dependencies": ["P8-T1"],
+          "estimated_effort_days": 5,
+          "deliverables": ["UAT sign-off"],
+          "acceptance_criteria": ["All scenarios approved"],
+          "assignee_role": "PO / PM"
+        },
+        {
+          "id": "P8-T4",
+          "title": "Staging deployment",
+          "description": "Развёртывание staging-окружения, data seed",
+          "dependencies": ["P8-T1"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Staging env"],
+          "acceptance_criteria": ["Staging работает"],
+          "assignee_role": "DevOps Engineer"
+        },
+        {
+          "id": "P8-T5",
+          "title": "Production deployment",
+          "description": "Production rollout, blue-green deployment",
+          "dependencies": ["P8-T4", "P8-T2", "P8-T3"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Production env"],
+          "acceptance_criteria": ["Production доступен"],
+          "assignee_role": "DevOps Engineer"
+        },
+        {
+          "id": "P8-T6",
+          "title": "Monitoring setup",
+          "description": "Prometheus + Grafana, alerts, SLI/SLO, logging pipeline (ELK/VictoriaLogs)",
+          "dependencies": ["P8-T4"],
+          "estimated_effort_days": 4,
+          "deliverables": ["Monitoring dashboards"],
+          "acceptance_criteria": ["Alerts настроены"],
+          "assignee_role": "DevOps Engineer"
+        },
+        {
+          "id": "P8-T7",
+          "title": "Incident drill",
+          "description": "Учение по реагированию на инцидент",
+          "dependencies": ["P7-T6", "P8-T5"],
+          "estimated_effort_days": 2,
+          "deliverables": ["Drill report"],
+          "acceptance_criteria": ["Plan validated"],
+          "assignee_role": "Security Engineer"
+        },
+        {
+          "id": "P8-T8",
+          "title": "Go-Live checklist + launch",
+          "description": "Финальный чеклист, мониторинг первые 48ч, rollback plan",
+          "dependencies": ["P8-T5"],
+          "estimated_effort_days": 3,
+          "deliverables": ["Go-Live report"],
+          "acceptance_criteria": ["48h monitoring pass"],
+          "assignee_role": "PM"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total_phases": 9,
+    "total_tasks": 75,
+    "total_effort_days": 420,
+    "estimated_team_size": "12-15 человек: 2 BE, 2 FE, 1 DB, 1 DevOps, 1 Security, 2 QA, 1 PM, 1 PO, rest flexible",
+    "estimated_calendar_days": 180,
+    "risks": [
+      "Интеграция с ГИС ЖКХ — возможны задержки из-за бюрократии",
+      "Получение сертификатов УКЭП для каждой УК",
+      "Загрузка ФИАС может занять >24ч для полного дампа",
+      "Penetration test может выявить проблемы, требующие доработки"
+    ]
+  }
+}

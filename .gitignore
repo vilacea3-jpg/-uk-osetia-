@@ -1,0 +1,48 @@
+# === Node / NestJS / Next.js ===
+node_modules/
+dist/
+.next/
+build/
+coverage/
+.turbo/
+
+# === Environment & Secrets ===
+.env
+.env.local
+.env.*.local
+*.pem
+
+# === IDE & OS ===
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# === Logs ===
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# === Database & Certs ===
+*.sqlite
+*.sqlite3
+*.key
+*.cert
+
+# === Temp ===
+tmp/
+temp/
+
+# === Docker ===
+docker-compose.override.yml
+
+# === OpenCode runtime and skills (reproducible, not project code) ===
+.opencode/
+skills/
+
+# === GitHub ===
+.github/
